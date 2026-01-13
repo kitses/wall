@@ -382,6 +382,10 @@ static void setWallpaper(const WallpaperConfig *Cfg)
     case WM_Tile: {
         Pixmap tile = XCreatePixmap(Dpy, Pix, ImgW, ImgH, DefaultDepth(Dpy, Scr));
 
+        GC initGC = XCreateGC(Dpy, Pix, 0, NULL);
+        XCopyArea(Dpy, Pix, tile, initGC, 0, 0, ImgW, ImgH, 0, 0);
+        XFreeGC(Dpy, initGC);
+
         imlib_context_set_drawable(tile);
         imlib_render_image_on_drawable(0, 0);
 

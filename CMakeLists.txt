@@ -18,17 +18,8 @@ option(USE_MIMALLOC "use mimalloc allocator" OFF)
 
 add_executable(wall wall.c)
 
-target_compile_options(wall PRIVATE -O3 -ffast-math -fmath-errno -flto -fPIC -fPIE -fstack-protector-all)
-
 if(NATIVE_BUILD)
   target_compile_options(wall PRIVATE -march=native -mtune=native)
-endif()
-
-include(CheckCCompilerFlag)
-check_c_compiler_flag("-fsanitize=safe-stack" HAVE_SAFE_STACK)
-if(HAVE_SAFE_STACK)
-  target_compile_options(wall PRIVATE -fsanitize=safe-stack)
-  target_link_options(wall PRIVATE -fsanitize=safe-stack)
 endif()
 
 set_property(TARGET wall PROPERTY INTERPROCEDURAL_OPTIMIZATION TRUE)

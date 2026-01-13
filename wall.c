@@ -97,7 +97,7 @@ static WallpaperMode parseMode(const char *Str)
     exit(EXIT_FAILURE);
 }
 
-// Hex digit to integer (0–15).
+// Hex digit to integer (0-15).
 static inline int hexVal(int chr)
 {
     return (chr <= '9') ? chr - '0' : 10 + (chr & 0x5F) - 'A';

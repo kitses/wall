@@ -2,7 +2,7 @@
  * A crappy utility to set the X root-window wallpaper using Imlib2.
  * Configuration is stored in "$HOME/.wp.toml".
  * Supported display modes: center, fill, max, scale, tile.
- * A solid background colour can be given in RGB or RRGGBB notation.
+ * A solid background colour can be given in 3- or 6-digit hex notation.
  * This does not have support for multiple monitors, and will never.
  *
  * Usage:
@@ -437,7 +437,7 @@ static void setWallpaper(const WallpaperConfig *Cfg)
 
 // argp option definitions
 static struct argp_option options[] = {{"mode", 'm', "MODE", 0, "Display mode (center/fill/max/scale/tile)", 0},
-                                       {"color", 'c', "HEX", 0, "Background colour (RGB or RRGGBB)", 0},
+                                       {"color", 'c', "HEX", 0, "Background colour (hex notation)", 0},
                                        {"offset-x", 'x', "N", 0, "Horizontal offset (fill/center only)", 0},
                                        {"offset-y", 'y', "N", 0, "Vertical offset (fill/center only)", 0},
                                        {0}};

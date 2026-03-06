@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: MIT
  * Original Repo: https://github.com/arp242/toml-c
  *
- * Modified slightly by Kit Sylvester at if (have_us)
+ * Modified slightly by Kit Sylvester at `if (have_us)`
  */
 
 #ifndef TOML_H

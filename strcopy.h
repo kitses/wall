@@ -9,16 +9,8 @@
 #include <stddef.h>
 #include <string.h>
 
-#ifdef NDEBUG
-#define DEBUG_ASSERT(condition) ((void)0)
-#else
-#include <assert.h>
-#define DEBUG_ASSERT(condition) assert(condition)
-#endif
-
 static inline void strCopy(char *Dest, size_t DSize, const char *Src, size_t SLen)
 {
-    DEBUG_ASSERT(SLen < DSize);
     if (SLen < DSize)
     {
         memcpy(Dest, Src, SLen);

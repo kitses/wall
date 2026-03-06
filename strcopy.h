@@ -1,5 +1,5 @@
 /*
- * Adapted from cURL, copyright Daniel Stenberg.
+ * Adapted from curl, copyright Daniel Stenberg.
  * Original File: https://github.com/curl/curl/blob/master/lib/curlx/strcopy.c
  */
 

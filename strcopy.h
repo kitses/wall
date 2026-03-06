@@ -1,4 +1,5 @@
 /*
+ * SPDX-License-Identifier: GPL-3.0-or-later
  * Adapted from curl, copyright Daniel Stenberg.
  * Original File: https://github.com/curl/curl/blob/master/lib/curlx/strcopy.c
  */

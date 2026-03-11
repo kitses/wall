@@ -34,11 +34,7 @@ endif()
 find_package(X11 REQUIRED)
 find_package(PkgConfig REQUIRED)
 
-pkg_check_modules(IMLIB2 REQUIRED imlib2)
-
-target_include_directories(wall PRIVATE ${IMLIB2_INCLUDE_DIRS})
-target_link_directories(wall PRIVATE ${IMLIB2_LIBRARY_DIRS})
-target_link_libraries(wall PRIVATE X11::X11 ${IMLIB2_LIBRARIES})
+target_link_libraries(wall PRIVATE X11::X11 m)
 
 if(USE_MIMALLOC)
   pkg_check_modules(MIMALLOC REQUIRED mimalloc)

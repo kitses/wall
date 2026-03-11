@@ -1,5 +1,5 @@
 /*
- * A crappy utility to set the X root-window wallpaper using Imlib2.
+ * A crappy utility to set the X root-window wallpaper using stb_image.
  * Configuration is stored in "$HOME/.wp.toml".
  * Supported display modes: center, fill, max, scale, tile.
  * A solid background colour can be given in 3- or 6-digit hex notation.
@@ -25,9 +25,9 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <Imlib2.h>
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
+#include <X11/Xutil.h>
 #include <argp.h>
 #include <limits.h>
 #include <stdio.h>
@@ -39,9 +39,16 @@
 #include "strcopy.h"
 #include "toml-c.h"
 
+// NOLINTBEGIN
+#define STB_IMAGE_IMPLEMENTATION
+#include "stb_image.h"
+#define STB_IMAGE_RESIZE_IMPLEMENTATION
+#include "stb_image_resize2.h"
+// NOLINTEND
+
 #define CONFIG_FILE "%s/.wp.toml"
 
-static char doc[] = "Set X root-window wallpaper using Imlib2.\v"
+static char doc[] = "Set X root-window wallpaper using stb_image.\v"
                     "Run without arguments to restore saved settings.";
 
 static char args_doc[] = "[IMAGE]";
@@ -274,7 +281,8 @@ static Pixmap getOrCreateRootPixmap(Display *Dpy, Window Root, int Width, int He
         {
             XKillClient(Dpy, OldPix);
         }
-        Pix = XCreatePixmap(Dpy, Root, Width, Height, DefaultDepth(Dpy, DefaultScreen(Dpy)));
+        Pix = XCreatePixmap(Dpy, Root, (unsigned int)Width, (unsigned int)Height,
+                            (unsigned int)DefaultDepth(Dpy, DefaultScreen(Dpy)));
         *created = 1;
     }
 
@@ -309,10 +317,101 @@ static Pixmap getOrCreateRootPixmap(Display *Dpy, Window Root, int Width, int He
 
     XAllocColor(Dpy, DefaultColormap(Dpy, DefaultScreen(Dpy)), &Col);
     XSetForeground(Dpy, GCtx, Col.pixel);
-    XFillRectangle(Dpy, Pix, GCtx, 0, 0, Width, Height);
+    XFillRectangle(Dpy, Pix, GCtx, 0, 0, (unsigned int)Width, (unsigned int)Height);
     XFreeGC(Dpy, GCtx);
 
     return Pix;
+}
+
+// Drop-in replacement for imlib_render_image_on_drawable_at_size
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+static void renderImage(Display *Dpy, Pixmap Pix, int Scr, const unsigned char *ImgData, int ImgW, int ImgH, int DstX,
+                        int DstY, int NewW, int NewH, const char *Hex)
+{
+    int bgR = 0;
+    int bgG = 0;
+    int bgB = 0;
+    size_t Len = strlen(Hex);
+    if (Len == 3)
+    {
+        bgR = hexVal(Hex[0]) * 17;
+        bgG = hexVal(Hex[1]) * 17;
+        bgB = hexVal(Hex[2]) * 17;
+    }
+    else if (Len == 6)
+    {
+        bgR = (hexVal(Hex[0]) << 4) | hexVal(Hex[1]);
+        bgG = (hexVal(Hex[2]) << 4) | hexVal(Hex[3]);
+        bgB = (hexVal(Hex[4]) << 4) | hexVal(Hex[5]);
+    }
+
+    if (NewW <= 0 | NewH <= 0)
+    {
+        return;
+    }
+
+    unsigned char *Resized = (unsigned char *)ImgData;
+    if (ImgW != NewW || ImgH != NewH)
+    {
+        Resized = malloc((size_t)NewW * (size_t)NewH * 4);
+        if (!Resized)
+        {
+            die("malloc");
+        }
+        if (!stbir_resize_uint8_linear(ImgData, ImgW, ImgH, 0, Resized, NewW, NewH, 0, STBIR_RGBA))
+        {
+            die("stb_image_resize");
+        }
+    }
+
+    Visual *Vis = DefaultVisual(Dpy, Scr);
+    int Depth = DefaultDepth(Dpy, Scr);
+    XImage *XImg =
+        XCreateImage(Dpy, Vis, (unsigned int)Depth, ZPixmap, 0, NULL, (unsigned int)NewW, (unsigned int)NewH, 32, 0);
+    if (!XImg)
+    {
+        die("XCreateImage");
+    }
+    XImg->data = malloc((size_t)XImg->bytes_per_line * (size_t)NewH);
+    if (!XImg->data)
+    {
+        die("malloc");
+    }
+
+    for (int YIdx = 0; YIdx < NewH; ++YIdx)
+    {
+        for (int XIdx = 0; XIdx < NewW; ++XIdx)
+        {
+            int Idx = (YIdx * NewW + XIdx) * 4;
+            int ValR = Resized[Idx];
+            int ValG = Resized[Idx + 1];
+            int ValB = Resized[Idx + 2];
+            int ValA = Resized[Idx + 3];
+
+            if (ValA != 255)
+            {
+                ValR = (ValR * ValA + bgR * (255 - ValA)) / 255;
+                ValG = (ValG * ValA + bgG * (255 - ValA)) / 255;
+                ValB = (ValB * ValA + bgB * (255 - ValA)) / 255;
+            }
+
+            unsigned long Pixel = (((unsigned long)ValR * Vis->red_mask / 255) & Vis->red_mask) |
+                                  (((unsigned long)ValG * Vis->green_mask / 255) & Vis->green_mask) |
+                                  (((unsigned long)ValB * Vis->blue_mask / 255) & Vis->blue_mask);
+
+            XPutPixel(XImg, XIdx, YIdx, Pixel);
+        }
+    }
+
+    GC GCtx = XCreateGC(Dpy, Pix, 0, NULL);
+    XPutImage(Dpy, Pix, GCtx, XImg, 0, 0, DstX, DstY, (unsigned int)NewW, (unsigned int)NewH);
+    XFreeGC(Dpy, GCtx);
+
+    XDestroyImage(XImg);
+    if (Resized != ImgData)
+    {
+        free(Resized);
+    }
 }
 
 // Core wallpaper routine
@@ -333,24 +432,16 @@ static void setWallpaper(const WallpaperConfig *Cfg)
     int created = 0;
     Pixmap Pix = getOrCreateRootPixmap(Dpy, Root, ScrW, ScrH, Cfg->BgColor, &created);
 
-    // Imlib2 context
-    imlib_context_set_display(Dpy);
-    imlib_context_set_visual(DefaultVisual(Dpy, Scr));
-    imlib_context_set_colormap(DefaultColormap(Dpy, Scr));
-
-    Imlib_Image Img = imlib_load_image(Cfg->Path);
-    if (!Img)
+    int ImgW = 0;
+    int ImgH = 0;
+    int Channels = 0;
+    unsigned char *ImgData = stbi_load(Cfg->Path, &ImgW, &ImgH, &Channels, 4);
+    if (!ImgData)
     {
         (void)fprintf(stderr, "Cannot load: %s\n", Cfg->Path);
         XCloseDisplay(Dpy);
         exit(EXIT_FAILURE);
     }
-
-    imlib_context_set_image(Img);
-    const int ImgW = imlib_image_get_width();
-    const int ImgH = imlib_image_get_height();
-
-    imlib_context_set_drawable(Pix);
 
     int dstX = 0;
     int dstY = 0;
@@ -365,7 +456,7 @@ static void setWallpaper(const WallpaperConfig *Cfg)
     case WM_Center:
         dstX = ((ScrW - ImgW) / 2) + Cfg->OffsetX;
         dstY = ((ScrH - ImgH) / 2) + Cfg->OffsetY;
-        imlib_render_image_on_drawable_at_size(dstX, dstY, ImgW, ImgH);
+        renderImage(Dpy, Pix, Scr, ImgData, ImgW, ImgH, dstX, dstY, ImgW, ImgH, Cfg->BgColor);
         break;
 
     case WM_Fill:
@@ -376,7 +467,7 @@ static void setWallpaper(const WallpaperConfig *Cfg)
         NewH = (int)(ImgH * Scale);
         dstX = ((ScrW - NewW) / 2) + Cfg->OffsetX;
         dstY = ((ScrH - NewH) / 2) + Cfg->OffsetY;
-        imlib_render_image_on_drawable_at_size(dstX, dstY, NewW, NewH);
+        renderImage(Dpy, Pix, Scr, ImgData, ImgW, ImgH, dstX, dstY, NewW, NewH, Cfg->BgColor);
         break;
 
     case WM_Max:
@@ -387,31 +478,29 @@ static void setWallpaper(const WallpaperConfig *Cfg)
         NewH = (int)(ImgH * Scale);
         dstX = (ScrW - NewW) / 2;
         dstY = (ScrH - NewH) / 2;
-        imlib_render_image_on_drawable_at_size(dstX, dstY, NewW, NewH);
+        renderImage(Dpy, Pix, Scr, ImgData, ImgW, ImgH, dstX, dstY, NewW, NewH, Cfg->BgColor);
         break;
 
     case WM_Scale:
-        imlib_render_image_on_drawable_at_size(0, 0, ScrW, ScrH);
+        renderImage(Dpy, Pix, Scr, ImgData, ImgW, ImgH, 0, 0, ScrW, ScrH, Cfg->BgColor);
         break;
 
     case WM_Tile: {
-        Pixmap tile = XCreatePixmap(Dpy, Pix, ImgW, ImgH, DefaultDepth(Dpy, Scr));
+        Pixmap tile =
+            XCreatePixmap(Dpy, Pix, (unsigned int)ImgW, (unsigned int)ImgH, (unsigned int)DefaultDepth(Dpy, Scr));
 
         GC initGC = XCreateGC(Dpy, Pix, 0, NULL);
-        XCopyArea(Dpy, Pix, tile, initGC, 0, 0, ImgW, ImgH, 0, 0);
+        XCopyArea(Dpy, Pix, tile, initGC, 0, 0, (unsigned int)ImgW, (unsigned int)ImgH, 0, 0);
         XFreeGC(Dpy, initGC);
 
-        imlib_context_set_drawable(tile);
-        imlib_render_image_on_drawable(0, 0);
-
-        imlib_context_set_drawable(Pix);
+        renderImage(Dpy, tile, Scr, ImgData, ImgW, ImgH, 0, 0, ImgW, ImgH, Cfg->BgColor);
 
         GC gctx = XCreateGC(Dpy, Pix, 0, NULL);
         XSetTile(Dpy, gctx, tile);
         XSetFillStyle(Dpy, gctx, FillTiled);
         XSetTSOrigin(Dpy, gctx, 0, 0);
 
-        XFillRectangle(Dpy, Pix, gctx, 0, 0, ScrW, ScrH);
+        XFillRectangle(Dpy, Pix, gctx, 0, 0, (unsigned int)ScrW, (unsigned int)ScrH);
 
         XFreeGC(Dpy, gctx);
         XFreePixmap(Dpy, tile);
@@ -444,8 +533,7 @@ static void setWallpaper(const WallpaperConfig *Cfg)
         XSetCloseDownMode(Dpy, RetainPermanent);
     }
 
-    imlib_context_set_image(Img);
-    imlib_free_image();
+    stbi_image_free(ImgData);
 
     XCloseDisplay(Dpy);
 }

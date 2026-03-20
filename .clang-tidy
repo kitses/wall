@@ -8,7 +8,8 @@ Checks: >
   misc-*,
   -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling,
   -readability-magic-numbers,
-  -misc-include-cleaner
+  -misc-include-cleaner,
+  -bugprone-easily-swappable-parameters
 WarningsAsErrors: "*"
 HeaderFilterRegex: "^(?!.*(toml-c)\\.h).*"
 CheckOptions:

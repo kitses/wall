@@ -297,7 +297,6 @@ static Pixmap getOrCreateRootPixmap(Display *Dpy, Window Root, int Width,
 }
 
 // Parse a 3- or 6-digit hex colour string into R/G/B bytes.
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
 static void hexToRGB(const char *Hex, int *Red, int *Green, int *Blue) {
   size_t Len = strlen(Hex);
   if (Len == 3) {
@@ -315,7 +314,6 @@ static void hexToRGB(const char *Hex, int *Red, int *Green, int *Blue) {
 }
 
 // Resize image to target dimensions and render onto pixmap, blending alpha.
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
 static void renderImage(Display *Dpy, Pixmap Pix, const unsigned char *ImgData,
                         int ImgW, int ImgH, int DstX, int DstY, int NewW,
                         int NewH, const char *Hex) {

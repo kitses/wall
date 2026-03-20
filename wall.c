@@ -323,32 +323,46 @@ static Pixmap getOrCreateRootPixmap(Display *Dpy, Window Root, int Width, int He
     return Pix;
 }
 
-// Drop-in replacement for imlib_render_image_on_drawable_at_size
+// Parse a 3- or 6-digit hex colour string into R/G/B bytes.
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
-static void renderImage(Display *Dpy, Pixmap Pix, int Scr, const unsigned char *ImgData, int ImgW, int ImgH, int DstX,
-                        int DstY, int NewW, int NewH, const char *Hex)
+static void hexToRGB(const char *Hex, int *Red, int *Green, int *Blue)
 {
-    int bgR = 0;
-    int bgG = 0;
-    int bgB = 0;
     size_t Len = strlen(Hex);
     if (Len == 3)
     {
-        bgR = hexVal(Hex[0]) * 17;
-        bgG = hexVal(Hex[1]) * 17;
-        bgB = hexVal(Hex[2]) * 17;
+        *Red   = hexVal(Hex[0]) * 17;
+        *Green = hexVal(Hex[1]) * 17;
+        *Blue  = hexVal(Hex[2]) * 17;
     }
     else if (Len == 6)
     {
-        bgR = (hexVal(Hex[0]) << 4) | hexVal(Hex[1]);
-        bgG = (hexVal(Hex[2]) << 4) | hexVal(Hex[3]);
-        bgB = (hexVal(Hex[4]) << 4) | hexVal(Hex[5]);
+        *Red   = (hexVal(Hex[0]) << 4) | hexVal(Hex[1]);
+        *Green = (hexVal(Hex[2]) << 4) | hexVal(Hex[3]);
+        *Blue  = (hexVal(Hex[4]) << 4) | hexVal(Hex[5]);
     }
+    else
+    {
+        (void)fprintf(stderr, "Invalid colour: %s\n", Hex);
+        exit(EXIT_FAILURE);
+    }
+}
 
-    if (NewW <= 0 | NewH <= 0)
+// Drop-in replacement for imlib_render_image_on_drawable_at_size
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+static void renderImage(Display *Dpy, Pixmap Pix, const unsigned char *ImgData, int ImgW, int ImgH, int DstX,
+                        int DstY, int NewW, int NewH, const char *Hex)
+{
+    if (NewW <= 0 || NewH <= 0)
     {
         return;
     }
+
+    int bgR;
+    int bgG;
+    int bgB;
+    hexToRGB(Hex, &bgR, &bgG, &bgB);
+
+    int Scr = DefaultScreen(Dpy);
 
     unsigned char *Resized = (unsigned char *)ImgData;
     if (ImgW != NewW || ImgH != NewH)
@@ -456,7 +470,7 @@ static void setWallpaper(const WallpaperConfig *Cfg)
     case WM_Center:
         dstX = ((ScrW - ImgW) / 2) + Cfg->OffsetX;
         dstY = ((ScrH - ImgH) / 2) + Cfg->OffsetY;
-        renderImage(Dpy, Pix, Scr, ImgData, ImgW, ImgH, dstX, dstY, ImgW, ImgH, Cfg->BgColor);
+        renderImage(Dpy, Pix, ImgData, ImgW, ImgH, dstX, dstY, ImgW, ImgH, Cfg->BgColor);
         break;
 
     case WM_Fill:
@@ -467,7 +481,7 @@ static void setWallpaper(const WallpaperConfig *Cfg)
         NewH = (int)(ImgH * Scale);
         dstX = ((ScrW - NewW) / 2) + Cfg->OffsetX;
         dstY = ((ScrH - NewH) / 2) + Cfg->OffsetY;
-        renderImage(Dpy, Pix, Scr, ImgData, ImgW, ImgH, dstX, dstY, NewW, NewH, Cfg->BgColor);
+        renderImage(Dpy, Pix, ImgData, ImgW, ImgH, dstX, dstY, NewW, NewH, Cfg->BgColor);
         break;
 
     case WM_Max:
@@ -478,11 +492,11 @@ static void setWallpaper(const WallpaperConfig *Cfg)
         NewH = (int)(ImgH * Scale);
         dstX = (ScrW - NewW) / 2;
         dstY = (ScrH - NewH) / 2;
-        renderImage(Dpy, Pix, Scr, ImgData, ImgW, ImgH, dstX, dstY, NewW, NewH, Cfg->BgColor);
+        renderImage(Dpy, Pix, ImgData, ImgW, ImgH, dstX, dstY, NewW, NewH, Cfg->BgColor);
         break;
 
     case WM_Scale:
-        renderImage(Dpy, Pix, Scr, ImgData, ImgW, ImgH, 0, 0, ScrW, ScrH, Cfg->BgColor);
+        renderImage(Dpy, Pix, ImgData, ImgW, ImgH, 0, 0, ScrW, ScrH, Cfg->BgColor);
         break;
 
     case WM_Tile: {
@@ -493,7 +507,7 @@ static void setWallpaper(const WallpaperConfig *Cfg)
         XCopyArea(Dpy, Pix, tile, initGC, 0, 0, (unsigned int)ImgW, (unsigned int)ImgH, 0, 0);
         XFreeGC(Dpy, initGC);
 
-        renderImage(Dpy, tile, Scr, ImgData, ImgW, ImgH, 0, 0, ImgW, ImgH, Cfg->BgColor);
+        renderImage(Dpy, tile, ImgData, ImgW, ImgH, 0, 0, ImgW, ImgH, Cfg->BgColor);
 
         GC gctx = XCreateGC(Dpy, Pix, 0, NULL);
         XSetTile(Dpy, gctx, tile);

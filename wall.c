@@ -347,7 +347,7 @@ static void hexToRGB(const char *Hex, int *Red, int *Green, int *Blue)
     }
 }
 
-// Drop-in replacement for imlib_render_image_on_drawable_at_size
+// Resize image to target dimensions and render onto pixmap, blending alpha.
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
 static void renderImage(Display *Dpy, Pixmap Pix, const unsigned char *ImgData, int ImgW, int ImgH, int DstX,
                         int DstY, int NewW, int NewH, const char *Hex)

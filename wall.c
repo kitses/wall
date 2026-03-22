@@ -417,10 +417,6 @@ static void setWallpaper(const WallpaperConfig *Cfg) {
   const int ScrW = DisplayWidth(Dpy, Scr);
   const int ScrH = DisplayHeight(Dpy, Scr);
 
-  int created = 0;
-  Pixmap Pix =
-      getOrCreateRootPixmap(Dpy, Root, ScrW, ScrH, Cfg->BgColor, &created);
-
   int ImgW = 0;
   int ImgH = 0;
   int Channels = 0;
@@ -430,6 +426,10 @@ static void setWallpaper(const WallpaperConfig *Cfg) {
     XCloseDisplay(Dpy);
     exit(EXIT_FAILURE);
   }
+
+  int created = 0;
+  Pixmap Pix =
+      getOrCreateRootPixmap(Dpy, Root, ScrW, ScrH, Cfg->BgColor, &created);
 
   int dstX = 0;
   int dstY = 0;

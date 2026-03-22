@@ -10,7 +10,7 @@
 #include <stddef.h>
 #include <string.h>
 
-static inline void str_copy(char *dest, size_t dest_size, const char *src,
+static inline void strcopy(char *dest, size_t dest_size, const char *src,
                             size_t src_len) {
   if (src_len < dest_size) {
     memcpy(dest, src, src_len);

@@ -1,6 +1,6 @@
 /*
  * A crappy utility to set the X root-window wallpaper using stb_image.
- * Configuration is stored in "$HOME/.wp.toml".
+ * Configuration is stored in "$HOME/.wp.json".
  * Supported display modes: center, fill, max, scale, tile.
  * A solid background colour can be given in 3- or 6-digit hex notation.
  * This does not have support for multiple monitors, and will never.
@@ -37,16 +37,17 @@
 #include <unistd.h>
 
 #include "strcopy.h"
-#include "toml-c.h"
 
 // NOLINTBEGIN
+#define SJ_IMPL
+#include "sj.h"
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
 #define STB_IMAGE_RESIZE_IMPLEMENTATION
 #include "stb_image_resize2.h"
 // NOLINTEND
 
-#define CONFIG_FILE "%s/.wp.toml"
+#define CONFIG_FILE "%s/.wp.json"
 
 static char doc[] = "Set X root-window wallpaper using stb_image.\v"
                     "Run without arguments to restore saved settings.";
@@ -127,6 +128,23 @@ static char *getConfigPath(char *Buffer, size_t Size) {
   return Buffer;
 }
 
+// JSON helpers
+static int jsEq(sj_Value Val, const char *Str) {
+  size_t Len = strlen(Str);
+  return Val.type == SJ_STRING && (size_t)(Val.end - Val.start) == Len &&
+         strncmp(Val.start, Str, Len) == 0;
+}
+
+static void jsStr(char *Dest, size_t Size, sj_Value Val) {
+  if (Val.type == SJ_STRING) {
+    strCopy(Dest, Size, Val.start, (size_t)(Val.end - Val.start));
+  }
+}
+
+static int jsInt(sj_Value Val) {
+  return Val.type == SJ_NUMBER ? (int)strtol(Val.start, NULL, 10) : 0;
+}
+
 // Persistent configuration I/O
 static void saveConfig(const WallpaperConfig *Cfg) {
   char Path[PATH_MAX];
@@ -135,81 +153,80 @@ static void saveConfig(const WallpaperConfig *Cfg) {
     die("open config");
   }
 
-  (void)fprintf(File, "path = \"%s\"\n", Cfg->Path);
-  (void)fprintf(File, "mode = \"%s\"\n", ModeLUT[Cfg->Mode].Name);
+  (void)fprintf(File, "{\n");
+  (void)fprintf(File, "  \"path\": \"%s\",\n", Cfg->Path);
+  (void)fprintf(File, "  \"mode\": \"%s\",\n", ModeLUT[Cfg->Mode].Name);
 
   if ((Cfg->Mode == WM_Fill || Cfg->Mode == WM_Center) &&
       (Cfg->OffsetX || Cfg->OffsetY)) {
-    (void)fprintf(File, "offset = [%d, %d]\n", Cfg->OffsetX, Cfg->OffsetY);
+    (void)fprintf(File, "  \"offset\": [%d, %d],\n", Cfg->OffsetX,
+                  Cfg->OffsetY);
   }
 
-  (void)fprintf(File, "background_color = \"%s\"\n", Cfg->BgColor);
+  (void)fprintf(File, "  \"background_color\": \"%s\"\n", Cfg->BgColor);
+  (void)fprintf(File, "}\n");
   (void)fclose(File);
 }
 
 static int loadConfig(WallpaperConfig *Cfg) {
   char Path[PATH_MAX];
-  char errbuf[256];
-
   FILE *File = fopen(getConfigPath(Path, sizeof Path), "r");
   if (!File) {
     return 0;
   }
 
-  toml_table_t *root = toml_parse_file(File, errbuf, sizeof(errbuf));
+  char Buf[8192];
+  size_t Read = fread(Buf, 1, sizeof(Buf) - 1, File);
+  Buf[Read] = '\0';
   (void)fclose(File);
 
-  if (!root) {
-    (void)fprintf(stderr, "TOML parse error: %s\n", errbuf);
-    return 0;
-  }
-
   // Initialize defaults
+  Cfg->Path[0] = '\0';
+  int HasMode = 0;
   Cfg->OffsetX = Cfg->OffsetY = 0;
   strCopy(Cfg->BgColor, sizeof(Cfg->BgColor), "000000", strlen("000000"));
 
-  // Get path
-  toml_value_t path_val = toml_table_string(root, "path");
-  if (!path_val.ok) {
-    (void)fprintf(stderr, "Config missing 'path' key\n");
-    toml_free(root);
+  sj_Reader Reader = sj_reader(Buf, Read);
+  sj_Value Root = sj_read(&Reader);
+
+  if (Reader.error || Root.type != SJ_OBJECT) {
+    (void)fprintf(stderr, "JSON parse error: %s\n",
+                  Reader.error ? Reader.error : "root is not an object");
     return 0;
   }
-  strCopy(Cfg->Path, sizeof(Cfg->Path), path_val.u.s, strlen(path_val.u.s));
-  free(path_val.u.s);
 
-  // Get mode
-  toml_value_t mode_val = toml_table_string(root, "mode");
-  if (!mode_val.ok) {
-    (void)fprintf(stderr, "Config missing 'mode' key\n");
-    toml_free(root);
+  sj_Value Key;
+  sj_Value Val;
+
+  while (sj_iter_object(&Reader, Root, &Key, &Val)) {
+    if (jsEq(Key, "path")) {
+      jsStr(Cfg->Path, sizeof(Cfg->Path), Val);
+    } else if (jsEq(Key, "mode")) {
+      char ModeStr[32];
+      jsStr(ModeStr, sizeof(ModeStr), Val);
+      Cfg->Mode = parseMode(ModeStr);
+      HasMode = 1;
+    } else if (jsEq(Key, "offset") && Val.type == SJ_ARRAY) {
+      sj_Value ArrVal;
+      int Idx = 0;
+      while (sj_iter_array(&Reader, Val, &ArrVal)) {
+        if (Idx == 0) {
+          Cfg->OffsetX = jsInt(ArrVal);
+        } else if (Idx == 1) {
+          Cfg->OffsetY = jsInt(ArrVal);
+        }
+        Idx++;
+      }
+    } else if (jsEq(Key, "background_color")) {
+      jsStr(Cfg->BgColor, sizeof(Cfg->BgColor), Val);
+    }
+  }
+
+  if (Cfg->Path[0] == '\0' || !HasMode) {
+    (void)fprintf(stderr, "Config missing path or mode\n");
     return 0;
   }
-  Cfg->Mode = parseMode(mode_val.u.s);
-  free(mode_val.u.s);
 
-  // Get offset array (optional)
-  toml_array_t *offset_arr = toml_table_array(root, "offset");
-  if (offset_arr && toml_array_len(offset_arr) >= 2) {
-    toml_value_t x_val = toml_array_int(offset_arr, 0);
-    toml_value_t y_val = toml_array_int(offset_arr, 1);
-    if (x_val.ok) {
-      Cfg->OffsetX = (int)x_val.u.i;
-    }
-    if (y_val.ok) {
-      Cfg->OffsetY = (int)y_val.u.i;
-    }
-  }
-
-  // Get background_color (optional)
-  toml_value_t color_val = toml_table_string(root, "background_color");
-  if (color_val.ok) {
-    strCopy(Cfg->BgColor, sizeof(Cfg->BgColor), color_val.u.s,
-            strlen(color_val.u.s));
-    free(color_val.u.s);
-  }
-
-  toml_free(root);
   return 1;
 }
 

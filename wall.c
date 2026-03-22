@@ -56,173 +56,173 @@ static char args_doc[] = "[IMAGE]";
 
 // Wallpaper display modes.
 typedef enum {
-  WM_Center,
-  WM_Fill,
-  WM_Max,
-  WM_Scale,
-  WM_Tile,
-  WM_Count
-} WallpaperMode;
+  WM_CENTER,
+  WM_FILL,
+  WM_MAX,
+  WM_SCALE,
+  WM_TILE,
+  WM_COUNT
+} wallpaper_mode;
 
 // Lookup table for mode names.
 static const struct {
-  const char *Name;
-  WallpaperMode Mode;
-} ModeLUT[] = {
-    {"center", WM_Center}, {"fill", WM_Fill}, {"max", WM_Max},
-    {"scale", WM_Scale},   {"tile", WM_Tile},
+  const char *name;
+  wallpaper_mode mode;
+} mode_lut[] = {
+    {"center", WM_CENTER}, {"fill", WM_FILL}, {"max", WM_MAX},
+    {"scale", WM_SCALE},   {"tile", WM_TILE},
 };
 
 // Serializable user configuration.
 typedef struct {
-  char Path[PATH_MAX];
-  WallpaperMode Mode;
-  int OffsetX;
-  int OffsetY;
-  char BgColor[8];
-} WallpaperConfig;
+  char path[PATH_MAX];
+  wallpaper_mode mode;
+  int offset_x;
+  int offset_y;
+  char bg_color[8];
+} wallpaper_config;
 
 // Arguments passed through argp.
 typedef struct {
-  char *Image;
-  char *ModeStr;
-  char *Color;
-  int OffsetX;
-  int OffsetY;
-  int HasOffsetX;
-  int HasOffsetY;
-  int HasMode;
-} Arguments;
+  char *image;
+  char *mode_str;
+  char *color;
+  int offset_x;
+  int offset_y;
+  int has_offset_x;
+  int has_offset_y;
+  int has_mode;
+} arguments;
 
 // Utility helpers
-static void die(const char *Message) __attribute__((noreturn));
-static void die(const char *Message) {
-  perror(Message);
+static void die(const char *message) __attribute__((noreturn));
+static void die(const char *message) {
+  perror(message);
   exit(EXIT_FAILURE);
 }
 
 // Convert textual mode name to enum. Terminates on failure.
-static WallpaperMode parseMode(const char *Str) {
-  for (size_t idx = 0; idx < sizeof ModeLUT / sizeof *ModeLUT; ++idx) {
-    if (strcmp(Str, ModeLUT[idx].Name) == 0) {
-      return ModeLUT[idx].Mode;
+static wallpaper_mode parse_mode(const char *str) {
+  for (size_t idx = 0; idx < sizeof mode_lut / sizeof *mode_lut; ++idx) {
+    if (strcmp(str, mode_lut[idx].name) == 0) {
+      return mode_lut[idx].mode;
     }
   }
 
   (void)fprintf(stderr,
-                "Invalid mode: %s\nAllowed: center fill max scale tile\n", Str);
+                "Invalid mode: %s\nAllowed: center fill max scale tile\n", str);
   exit(EXIT_FAILURE);
 }
 
 // Hex digit to integer (0-15).
-static inline int hexVal(int chr) {
+static inline int hex_val(int chr) {
   return (chr <= '9') ? chr - '0' : 10 + (chr & 0x5F) - 'A';
 }
 
-static char *getConfigPath(char *Buffer, size_t Size) {
-  const char *Home = getenv("HOME");
-  if (!Home) {
+static char *get_config_path(char *buffer, size_t size) {
+  const char *home = getenv("HOME");
+  if (!home) {
     die("HOME not set");
   }
-  (void)snprintf(Buffer, Size, CONFIG_FILE, Home);
-  return Buffer;
+  (void)snprintf(buffer, size, CONFIG_FILE, home);
+  return buffer;
 }
 
 // JSON helpers
-static int jsEq(sj_Value Val, const char *Str) {
-  size_t Len = strlen(Str);
-  return Val.type == SJ_STRING && (size_t)(Val.end - Val.start) == Len &&
-         strncmp(Val.start, Str, Len) == 0;
+static int js_eq(sj_Value val, const char *str) {
+  size_t length = strlen(str);
+  return val.type == SJ_STRING && (size_t)(val.end - val.start) == length &&
+         strncmp(val.start, str, length) == 0;
 }
 
-static void jsStr(char *Dest, size_t Size, sj_Value Val) {
-  if (Val.type == SJ_STRING) {
-    strCopy(Dest, Size, Val.start, (size_t)(Val.end - Val.start));
+static void js_str(char *dest, size_t size, sj_Value val) {
+  if (val.type == SJ_STRING) {
+    strcopy(dest, size, val.start, (size_t)(val.end - val.start));
   }
 }
 
-static int jsInt(sj_Value Val) {
-  return Val.type == SJ_NUMBER ? (int)strtol(Val.start, NULL, 10) : 0;
+static int js_int(sj_Value val) {
+  return val.type == SJ_NUMBER ? (int)strtol(val.start, NULL, 10) : 0;
 }
 
 // Persistent configuration I/O
-static void saveConfig(const WallpaperConfig *Cfg) {
-  char Path[PATH_MAX];
-  FILE *File = fopen(getConfigPath(Path, sizeof Path), "w");
-  if (!File) {
+static void save_config(const wallpaper_config *cfg) {
+  char path[PATH_MAX];
+  FILE *file = fopen(get_config_path(path, sizeof path), "w");
+  if (!file) {
     die("open config");
   }
 
-  (void)fprintf(File, "{\n");
-  (void)fprintf(File, "  \"path\": \"%s\",\n", Cfg->Path);
-  (void)fprintf(File, "  \"mode\": \"%s\",\n", ModeLUT[Cfg->Mode].Name);
+  (void)fprintf(file, "{\n");
+  (void)fprintf(file, "  \"path\": \"%s\",\n", cfg->path);
+  (void)fprintf(file, "  \"mode\": \"%s\",\n", mode_lut[cfg->mode].name);
 
-  if ((Cfg->Mode == WM_Fill || Cfg->Mode == WM_Center) &&
-      (Cfg->OffsetX || Cfg->OffsetY)) {
-    (void)fprintf(File, "  \"offset\": [%d, %d],\n", Cfg->OffsetX,
-                  Cfg->OffsetY);
+  if ((cfg->mode == WM_FILL || cfg->mode == WM_CENTER) &&
+      (cfg->offset_x || cfg->offset_y)) {
+    (void)fprintf(file, "  \"offset\": [%d, %d],\n", cfg->offset_x,
+                  cfg->offset_y);
   }
 
-  (void)fprintf(File, "  \"background_color\": \"%s\"\n", Cfg->BgColor);
-  (void)fprintf(File, "}\n");
-  (void)fclose(File);
+  (void)fprintf(file, "  \"background_color\": \"%s\"\n", cfg->bg_color);
+  (void)fprintf(file, "}\n");
+  (void)fclose(file);
 }
 
-static int loadConfig(WallpaperConfig *Cfg) {
-  char Path[PATH_MAX];
-  FILE *File = fopen(getConfigPath(Path, sizeof Path), "r");
-  if (!File) {
+static int load_config(wallpaper_config *cfg) {
+  char path[PATH_MAX];
+  FILE *file = fopen(get_config_path(path, sizeof path), "r");
+  if (!file) {
     return 0;
   }
 
-  char Buf[8192];
-  size_t Read = fread(Buf, 1, sizeof(Buf) - 1, File);
-  Buf[Read] = '\0';
-  (void)fclose(File);
+  char buf[8192];
+  size_t bytes_read = fread(buf, 1, sizeof(buf) - 1, file);
+  buf[bytes_read] = '\0';
+  (void)fclose(file);
 
   // Initialize defaults
-  Cfg->Path[0] = '\0';
-  int HasMode = 0;
-  Cfg->OffsetX = Cfg->OffsetY = 0;
-  strCopy(Cfg->BgColor, sizeof(Cfg->BgColor), "000000", strlen("000000"));
+  cfg->path[0] = '\0';
+  int has_mode = 0;
+  cfg->offset_x = cfg->offset_y = 0;
+  strcopy(cfg->bg_color, sizeof(cfg->bg_color), "000000", strlen("000000"));
 
-  sj_Reader Reader = sj_reader(Buf, Read);
-  sj_Value Root = sj_read(&Reader);
+  sj_Reader reader = sj_reader(buf, bytes_read);
+  sj_Value root = sj_read(&reader);
 
-  if (Reader.error || Root.type != SJ_OBJECT) {
+  if (reader.error || root.type != SJ_OBJECT) {
     (void)fprintf(stderr, "JSON parse error: %s\n",
-                  Reader.error ? Reader.error : "root is not an object");
+                  reader.error ? reader.error : "root is not an object");
     return 0;
   }
 
-  sj_Value Key;
-  sj_Value Val;
+  sj_Value key;
+  sj_Value val;
 
-  while (sj_iter_object(&Reader, Root, &Key, &Val)) {
-    if (jsEq(Key, "path")) {
-      jsStr(Cfg->Path, sizeof(Cfg->Path), Val);
-    } else if (jsEq(Key, "mode")) {
-      char ModeStr[32];
-      jsStr(ModeStr, sizeof(ModeStr), Val);
-      Cfg->Mode = parseMode(ModeStr);
-      HasMode = 1;
-    } else if (jsEq(Key, "offset") && Val.type == SJ_ARRAY) {
-      sj_Value ArrVal;
-      int Idx = 0;
-      while (sj_iter_array(&Reader, Val, &ArrVal)) {
-        if (Idx == 0) {
-          Cfg->OffsetX = jsInt(ArrVal);
-        } else if (Idx == 1) {
-          Cfg->OffsetY = jsInt(ArrVal);
+  while (sj_iter_object(&reader, root, &key, &val)) {
+    if (js_eq(key, "path")) {
+      js_str(cfg->path, sizeof(cfg->path), val);
+    } else if (js_eq(key, "mode")) {
+      char mode_str[32];
+      js_str(mode_str, sizeof(mode_str), val);
+      cfg->mode = parse_mode(mode_str);
+      has_mode = 1;
+    } else if (js_eq(key, "offset") && val.type == SJ_ARRAY) {
+      sj_Value arr_val;
+      int idx = 0;
+      while (sj_iter_array(&reader, val, &arr_val)) {
+        if (idx == 0) {
+          cfg->offset_x = js_int(arr_val);
+        } else if (idx == 1) {
+          cfg->offset_y = js_int(arr_val);
         }
-        Idx++;
+        idx++;
       }
-    } else if (jsEq(Key, "background_color")) {
-      jsStr(Cfg->BgColor, sizeof(Cfg->BgColor), Val);
+    } else if (js_eq(key, "background_color")) {
+      js_str(cfg->bg_color, sizeof(cfg->bg_color), val);
     }
   }
 
-  if (Cfg->Path[0] == '\0' || !HasMode) {
+  if (cfg->path[0] == '\0' || !has_mode) {
     (void)fprintf(stderr, "Config missing path or mode\n");
     return 0;
   }
@@ -233,50 +233,52 @@ static int loadConfig(WallpaperConfig *Cfg) {
 // X11 helpers
 
 // Create a 24-bit pixmap and paint it with a RGB colour string.
-static Pixmap getOrCreateRootPixmap(Display *Dpy, Window Root, int Width,
-                                    int Height, const char *Hex, int *created) {
-  Atom AtomRootPixmap = XInternAtom(Dpy, "_XROOTPMAP_ID", False);
-  Pixmap Pix = None;
-  Pixmap OldPix = None;
-  Atom ActualType;
-  int ActualFormat;
-  unsigned long NItems;
-  unsigned long BytesAfter;
-  unsigned char *Data = NULL;
+static Pixmap get_or_create_root_pixmap(Display *dpy, Window root, int width,
+                                        int height, const char *hex,
+                                        int *created) {
+  Atom atom_root_pixmap = XInternAtom(dpy, "_XROOTPMAP_ID", False);
+  Pixmap pix = None;
+  Pixmap old_pix = None;
+  Atom actual_type;
+  int actual_format;
+  unsigned long n_items;
+  unsigned long bytes_after;
+  unsigned char *data = NULL;
   *created = 0;
 
-  if (XGetWindowProperty(Dpy, Root, AtomRootPixmap, 0, 1, False, XA_PIXMAP,
-                         &ActualType, &ActualFormat, &NItems, &BytesAfter,
-                         &Data) == Success &&
-      ActualType == XA_PIXMAP && ActualFormat == 32 && NItems == 1) {
-    OldPix = *(Pixmap *)Data;
-    Pix = OldPix;
+  if (XGetWindowProperty(dpy, root, atom_root_pixmap, 0, 1, False, XA_PIXMAP,
+                         &actual_type, &actual_format, &n_items, &bytes_after,
+                         &data) == Success &&
+      actual_type == XA_PIXMAP && actual_format == 32 && n_items == 1) {
+    old_pix = *(Pixmap *)data;
+    pix = old_pix;
   }
-  if (Data) {
-    XFree(Data);
+  if (data) {
+    XFree(data);
   }
 
-  if (Pix != None) {
-    Window RootRet;
-    int xpos;
-    int ypos;
-    unsigned int WidthRet;
-    unsigned int HeightRet;
-    unsigned int BorderRet;
-    unsigned int DepthRet;
-    if (!XGetGeometry(Dpy, Pix, &RootRet, &xpos, &ypos, &WidthRet, &HeightRet,
-                      &BorderRet, &DepthRet) ||
-        WidthRet != (unsigned int)Width || HeightRet != (unsigned int)Height) {
-      Pix = None;
+  if (pix != None) {
+    Window root_ret;
+    int x_pos;
+    int y_pos;
+    unsigned int width_ret;
+    unsigned int height_ret;
+    unsigned int border_ret;
+    unsigned int depth_ret;
+    if (!XGetGeometry(dpy, pix, &root_ret, &x_pos, &y_pos, &width_ret,
+                      &height_ret, &border_ret, &depth_ret) ||
+        width_ret != (unsigned int)width ||
+        height_ret != (unsigned int)height) {
+      pix = None;
     }
   }
 
-  if (Pix == None) {
-    if (OldPix != None) {
-      XKillClient(Dpy, OldPix);
+  if (pix == None) {
+    if (old_pix != None) {
+      XKillClient(dpy, old_pix);
     }
-    Pix = XCreatePixmap(Dpy, Root, (unsigned int)Width, (unsigned int)Height,
-                        (unsigned int)DefaultDepth(Dpy, DefaultScreen(Dpy)));
+    pix = XCreatePixmap(dpy, root, (unsigned int)width, (unsigned int)height,
+                        (unsigned int)DefaultDepth(dpy, DefaultScreen(dpy)));
     *created = 1;
   }
 
@@ -284,219 +286,222 @@ static Pixmap getOrCreateRootPixmap(Display *Dpy, Window Root, int Width,
   int red = 0;
   int grn = 0;
   int blu = 0;
-  size_t Len = strlen(Hex);
-  if (Len == 3) {
-    red = hexVal(Hex[0]) * 17;
-    grn = hexVal(Hex[1]) * 17;
-    blu = hexVal(Hex[2]) * 17;
-  } else if (Len == 6) {
-    red = (hexVal(Hex[0]) << 4) | hexVal(Hex[1]);
-    grn = (hexVal(Hex[2]) << 4) | hexVal(Hex[3]);
-    blu = (hexVal(Hex[4]) << 4) | hexVal(Hex[5]);
+  size_t length = strlen(hex);
+  if (length == 3) {
+    red = hex_val(hex[0]) * 17;
+    grn = hex_val(hex[1]) * 17;
+    blu = hex_val(hex[2]) * 17;
+  } else if (length == 6) {
+    red = (hex_val(hex[0]) << 4) | hex_val(hex[1]);
+    grn = (hex_val(hex[2]) << 4) | hex_val(hex[3]);
+    blu = (hex_val(hex[4]) << 4) | hex_val(hex[5]);
   } else {
-    (void)fprintf(stderr, "Invalid colour: %s\n", Hex);
+    (void)fprintf(stderr, "Invalid colour: %s\n", hex);
     exit(EXIT_FAILURE);
   }
 
-  GC GCtx = XCreateGC(Dpy, Pix, 0, NULL);
-  XColor Col = {.red = (unsigned short)(red * 257),
+  GC gctx = XCreateGC(dpy, pix, 0, NULL);
+  XColor col = {.red = (unsigned short)(red * 257),
                 .green = (unsigned short)(grn * 257),
                 .blue = (unsigned short)(blu * 257),
                 .flags = DoRed | DoGreen | DoBlue};
 
-  XAllocColor(Dpy, DefaultColormap(Dpy, DefaultScreen(Dpy)), &Col);
-  XSetForeground(Dpy, GCtx, Col.pixel);
-  XFillRectangle(Dpy, Pix, GCtx, 0, 0, (unsigned int)Width,
-                 (unsigned int)Height);
-  XFreeGC(Dpy, GCtx);
+  XAllocColor(dpy, DefaultColormap(dpy, DefaultScreen(dpy)), &col);
+  XSetForeground(dpy, gctx, col.pixel);
+  XFillRectangle(dpy, pix, gctx, 0, 0, (unsigned int)width,
+                 (unsigned int)height);
+  XFreeGC(dpy, gctx);
 
-  return Pix;
+  return pix;
 }
 
 // Parse a 3- or 6-digit hex colour string into R/G/B bytes.
-static void hexToRGB(const char *Hex, int *Red, int *Green, int *Blue) {
-  size_t Len = strlen(Hex);
-  if (Len == 3) {
-    *Red = hexVal(Hex[0]) * 17;
-    *Green = hexVal(Hex[1]) * 17;
-    *Blue = hexVal(Hex[2]) * 17;
-  } else if (Len == 6) {
-    *Red = (hexVal(Hex[0]) << 4) | hexVal(Hex[1]);
-    *Green = (hexVal(Hex[2]) << 4) | hexVal(Hex[3]);
-    *Blue = (hexVal(Hex[4]) << 4) | hexVal(Hex[5]);
+static void hex_to_rgb(const char *hex, int *red, int *green, int *blue) {
+  size_t length = strlen(hex);
+  if (length == 3) {
+    *red = hex_val(hex[0]) * 17;
+    *green = hex_val(hex[1]) * 17;
+    *blue = hex_val(hex[2]) * 17;
+  } else if (length == 6) {
+    *red = (hex_val(hex[0]) << 4) | hex_val(hex[1]);
+    *green = (hex_val(hex[2]) << 4) | hex_val(hex[3]);
+    *blue = (hex_val(hex[4]) << 4) | hex_val(hex[5]);
   } else {
-    (void)fprintf(stderr, "Invalid colour: %s\n", Hex);
+    (void)fprintf(stderr, "Invalid colour: %s\n", hex);
     exit(EXIT_FAILURE);
   }
 }
 
 // Resize image to target dimensions and render onto pixmap, blending alpha.
-static void renderImage(Display *Dpy, Pixmap Pix, const unsigned char *ImgData,
-                        int ImgW, int ImgH, int DstX, int DstY, int NewW,
-                        int NewH, const char *Hex) {
-  if (NewW <= 0 || NewH <= 0) {
+static void render_image(Display *dpy, Pixmap pix,
+                         const unsigned char *img_data, int img_w, int img_h,
+                         int dst_x, int dst_y, int new_w, int new_h,
+                         const char *hex) {
+  if (new_w <= 0 || new_h <= 0) {
     return;
   }
 
-  int bgR;
-  int bgG;
-  int bgB;
+  int bg_r;
+  int bg_g;
+  int bg_b;
 
-  hexToRGB(Hex, &bgR, &bgG, &bgB);
+  hex_to_rgb(hex, &bg_r, &bg_g, &bg_b);
 
-  int Scr = DefaultScreen(Dpy);
+  int screen = DefaultScreen(dpy);
 
-  unsigned char *Resized = (unsigned char *)ImgData;
-  if (ImgW != NewW || ImgH != NewH) {
-    Resized = malloc((size_t)NewW * (size_t)NewH * 4);
-    if (!Resized) {
+  unsigned char *resized = (unsigned char *)img_data;
+  if (img_w != new_w || img_h != new_h) {
+    resized = malloc((size_t)new_w * (size_t)new_h * 4);
+    if (!resized) {
       die("malloc");
     }
-    if (!stbir_resize_uint8_linear(ImgData, ImgW, ImgH, 0, Resized, NewW, NewH,
-                                   0, STBIR_RGBA)) {
+    if (!stbir_resize_uint8_linear(img_data, img_w, img_h, 0, resized, new_w,
+                                   new_h, 0, STBIR_RGBA)) {
       die("stb_image_resize");
     }
   }
 
-  Visual *Vis = DefaultVisual(Dpy, Scr);
-  int Depth = DefaultDepth(Dpy, Scr);
-  XImage *XImg = XCreateImage(Dpy, Vis, (unsigned int)Depth, ZPixmap, 0, NULL,
-                              (unsigned int)NewW, (unsigned int)NewH, 32, 0);
-  if (!XImg) {
+  Visual *vis = DefaultVisual(dpy, screen);
+  int depth = DefaultDepth(dpy, screen);
+  XImage *ximg = XCreateImage(dpy, vis, (unsigned int)depth, ZPixmap, 0, NULL,
+                              (unsigned int)new_w, (unsigned int)new_h, 32, 0);
+  if (!ximg) {
     die("XCreateImage");
   }
-  XImg->data = malloc((size_t)XImg->bytes_per_line * (size_t)NewH);
-  if (!XImg->data) {
+  ximg->data = malloc((size_t)ximg->bytes_per_line * (size_t)new_h);
+  if (!ximg->data) {
     die("malloc");
   }
 
-  for (int YIdx = 0; YIdx < NewH; ++YIdx) {
-    for (int XIdx = 0; XIdx < NewW; ++XIdx) {
-      int Idx = (YIdx * NewW + XIdx) * 4;
-      int ValR = Resized[Idx];
-      int ValG = Resized[Idx + 1];
-      int ValB = Resized[Idx + 2];
-      int ValA = Resized[Idx + 3];
+  for (int y_idx = 0; y_idx < new_h; ++y_idx) {
+    for (int x_idx = 0; x_idx < new_w; ++x_idx) {
+      int idx = (y_idx * new_w + x_idx) * 4;
+      int value_r = resized[idx];
+      int value_g = resized[idx + 1];
+      int value_b = resized[idx + 2];
+      int value_a = resized[idx + 3];
 
-      if (ValA != 255) {
-        ValR = (ValR * ValA + bgR * (255 - ValA)) / 255;
-        ValG = (ValG * ValA + bgG * (255 - ValA)) / 255;
-        ValB = (ValB * ValA + bgB * (255 - ValA)) / 255;
+      if (value_a != 255) {
+        value_r = (value_r * value_a + bg_r * (255 - value_a)) / 255;
+        value_g = (value_g * value_a + bg_g * (255 - value_a)) / 255;
+        value_b = (value_b * value_a + bg_b * (255 - value_a)) / 255;
       }
 
-      unsigned long Pixel =
-          (((unsigned long)ValR * Vis->red_mask / 255) & Vis->red_mask) |
-          (((unsigned long)ValG * Vis->green_mask / 255) & Vis->green_mask) |
-          (((unsigned long)ValB * Vis->blue_mask / 255) & Vis->blue_mask);
+      unsigned long pixel =
+          (((unsigned long)value_r * vis->red_mask / 255) & vis->red_mask) |
+          (((unsigned long)value_g * vis->green_mask / 255) & vis->green_mask) |
+          (((unsigned long)value_b * vis->blue_mask / 255) & vis->blue_mask);
 
-      XPutPixel(XImg, XIdx, YIdx, Pixel);
+      XPutPixel(ximg, x_idx, y_idx, pixel);
     }
   }
 
-  GC GCtx = XCreateGC(Dpy, Pix, 0, NULL);
-  XPutImage(Dpy, Pix, GCtx, XImg, 0, 0, DstX, DstY, (unsigned int)NewW,
-            (unsigned int)NewH);
-  XFreeGC(Dpy, GCtx);
+  GC gctx = XCreateGC(dpy, pix, 0, NULL);
+  XPutImage(dpy, pix, gctx, ximg, 0, 0, dst_x, dst_y, (unsigned int)new_w,
+            (unsigned int)new_h);
+  XFreeGC(dpy, gctx);
 
-  XDestroyImage(XImg);
-  if (Resized != ImgData) {
-    free(Resized);
+  XDestroyImage(ximg);
+  if (resized != img_data) {
+    free(resized);
   }
 }
 
 // Core wallpaper routine
 // NOLINTNEXTLINE(readability-function-size)
-static void setWallpaper(const WallpaperConfig *Cfg) {
-  Display *Dpy = XOpenDisplay(NULL);
-  if (!Dpy) {
+static void set_wallpaper(const wallpaper_config *cfg) {
+  Display *dpy = XOpenDisplay(NULL);
+  if (!dpy) {
     die("XOpenDisplay");
   }
 
-  const int Scr = DefaultScreen(Dpy);
-  const Window Root = RootWindow(Dpy, Scr);
-  const int ScrW = DisplayWidth(Dpy, Scr);
-  const int ScrH = DisplayHeight(Dpy, Scr);
+  const int screen = DefaultScreen(dpy);
+  const Window root = RootWindow(dpy, screen);
+  const int screen_w = DisplayWidth(dpy, screen);
+  const int screen_h = DisplayHeight(dpy, screen);
 
-  int ImgW = 0;
-  int ImgH = 0;
-  int Channels = 0;
-  unsigned char *ImgData = stbi_load(Cfg->Path, &ImgW, &ImgH, &Channels, 4);
-  if (!ImgData) {
-    (void)fprintf(stderr, "Cannot load: %s\n", Cfg->Path);
-    XCloseDisplay(Dpy);
+  int img_w = 0;
+  int img_h = 0;
+  int channels = 0;
+  unsigned char *img_data = stbi_load(cfg->path, &img_w, &img_h, &channels, 4);
+  if (!img_data) {
+    (void)fprintf(stderr, "Cannot load: %s\n", cfg->path);
+    XCloseDisplay(dpy);
     exit(EXIT_FAILURE);
   }
 
   int created = 0;
-  Pixmap Pix =
-      getOrCreateRootPixmap(Dpy, Root, ScrW, ScrH, Cfg->BgColor, &created);
+  Pixmap pix = get_or_create_root_pixmap(dpy, root, screen_w, screen_h,
+                                         cfg->bg_color, &created);
 
-  int dstX = 0;
-  int dstY = 0;
-  int NewW;
-  int NewH;
-  double Scale = 1.0;
-  double scaleX = 1.0;
-  double scaleY = 1.0;
+  int dst_x = 0;
+  int dst_y = 0;
+  int new_w;
+  int new_h;
+  double scale = 1.0;
+  double scale_x = 1.0;
+  double scale_y = 1.0;
 
-  switch (Cfg->Mode) {
-  case WM_Center:
-    dstX = ((ScrW - ImgW) / 2) + Cfg->OffsetX;
-    dstY = ((ScrH - ImgH) / 2) + Cfg->OffsetY;
-    renderImage(Dpy, Pix, ImgData, ImgW, ImgH, dstX, dstY, ImgW, ImgH,
-                Cfg->BgColor);
+  switch (cfg->mode) {
+  case WM_CENTER:
+    dst_x = ((screen_w - img_w) / 2) + cfg->offset_x;
+    dst_y = ((screen_h - img_h) / 2) + cfg->offset_y;
+    render_image(dpy, pix, img_data, img_w, img_h, dst_x, dst_y, img_w, img_h,
+                 cfg->bg_color);
     break;
 
-  case WM_Fill:
-    scaleX = (double)ScrW / ImgW;
-    scaleY = (double)ScrH / ImgH;
-    Scale = (scaleX > scaleY) ? scaleX : scaleY;
-    NewW = (int)(ImgW * Scale);
-    NewH = (int)(ImgH * Scale);
-    dstX = ((ScrW - NewW) / 2) + Cfg->OffsetX;
-    dstY = ((ScrH - NewH) / 2) + Cfg->OffsetY;
-    renderImage(Dpy, Pix, ImgData, ImgW, ImgH, dstX, dstY, NewW, NewH,
-                Cfg->BgColor);
+  case WM_FILL:
+    scale_x = (double)screen_w / img_w;
+    scale_y = (double)screen_h / img_h;
+    scale = (scale_x > scale_y) ? scale_x : scale_y;
+    new_w = (int)(img_w * scale);
+    new_h = (int)(img_h * scale);
+    dst_x = ((screen_w - new_w) / 2) + cfg->offset_x;
+    dst_y = ((screen_h - new_h) / 2) + cfg->offset_y;
+    render_image(dpy, pix, img_data, img_w, img_h, dst_x, dst_y, new_w, new_h,
+                 cfg->bg_color);
     break;
 
-  case WM_Max:
-    scaleX = (double)ScrW / ImgW;
-    scaleY = (double)ScrH / ImgH;
-    Scale = (scaleX < scaleY) ? scaleX : scaleY;
-    NewW = (int)(ImgW * Scale);
-    NewH = (int)(ImgH * Scale);
-    dstX = (ScrW - NewW) / 2;
-    dstY = (ScrH - NewH) / 2;
-    renderImage(Dpy, Pix, ImgData, ImgW, ImgH, dstX, dstY, NewW, NewH,
-                Cfg->BgColor);
+  case WM_MAX:
+    scale_x = (double)screen_w / img_w;
+    scale_y = (double)screen_h / img_h;
+    scale = (scale_x < scale_y) ? scale_x : scale_y;
+    new_w = (int)(img_w * scale);
+    new_h = (int)(img_h * scale);
+    dst_x = (screen_w - new_w) / 2;
+    dst_y = (screen_h - new_h) / 2;
+    render_image(dpy, pix, img_data, img_w, img_h, dst_x, dst_y, new_w, new_h,
+                 cfg->bg_color);
     break;
 
-  case WM_Scale:
-    renderImage(Dpy, Pix, ImgData, ImgW, ImgH, 0, 0, ScrW, ScrH, Cfg->BgColor);
+  case WM_SCALE:
+    render_image(dpy, pix, img_data, img_w, img_h, 0, 0, screen_w, screen_h,
+                 cfg->bg_color);
     break;
 
-  case WM_Tile: {
+  case WM_TILE: {
     Pixmap tile =
-        XCreatePixmap(Dpy, Pix, (unsigned int)ImgW, (unsigned int)ImgH,
-                      (unsigned int)DefaultDepth(Dpy, Scr));
+        XCreatePixmap(dpy, pix, (unsigned int)img_w, (unsigned int)img_h,
+                      (unsigned int)DefaultDepth(dpy, screen));
 
-    GC initGC = XCreateGC(Dpy, Pix, 0, NULL);
-    XCopyArea(Dpy, Pix, tile, initGC, 0, 0, (unsigned int)ImgW,
-              (unsigned int)ImgH, 0, 0);
-    XFreeGC(Dpy, initGC);
+    GC init_gc = XCreateGC(dpy, pix, 0, NULL);
+    XCopyArea(dpy, pix, tile, init_gc, 0, 0, (unsigned int)img_w,
+              (unsigned int)img_h, 0, 0);
+    XFreeGC(dpy, init_gc);
 
-    renderImage(Dpy, tile, ImgData, ImgW, ImgH, 0, 0, ImgW, ImgH, Cfg->BgColor);
+    render_image(dpy, tile, img_data, img_w, img_h, 0, 0, img_w, img_h,
+                 cfg->bg_color);
 
-    GC gctx = XCreateGC(Dpy, Pix, 0, NULL);
-    XSetTile(Dpy, gctx, tile);
-    XSetFillStyle(Dpy, gctx, FillTiled);
-    XSetTSOrigin(Dpy, gctx, 0, 0);
+    GC gctx = XCreateGC(dpy, pix, 0, NULL);
+    XSetTile(dpy, gctx, tile);
+    XSetFillStyle(dpy, gctx, FillTiled);
+    XSetTSOrigin(dpy, gctx, 0, 0);
 
-    XFillRectangle(Dpy, Pix, gctx, 0, 0, (unsigned int)ScrW,
-                   (unsigned int)ScrH);
+    XFillRectangle(dpy, pix, gctx, 0, 0, (unsigned int)screen_w,
+                   (unsigned int)screen_h);
 
-    XFreeGC(Dpy, gctx);
-    XFreePixmap(Dpy, tile);
+    XFreeGC(dpy, gctx);
+    XFreePixmap(dpy, tile);
     break;
   }
 
@@ -505,30 +510,30 @@ static void setWallpaper(const WallpaperConfig *Cfg) {
     abort();
   }
 
-  static Atom AtomRoot = None;
-  static Atom AtomSetroot = None;
+  static Atom atom_root = None;
+  static Atom atom_setroot = None;
 
-  if (AtomRoot == None) {
-    AtomRoot = XInternAtom(Dpy, "_XROOTPMAP_ID", False);
-    AtomSetroot = XInternAtom(Dpy, "_XSETROOT_ID", False);
+  if (atom_root == None) {
+    atom_root = XInternAtom(dpy, "_XROOTPMAP_ID", False);
+    atom_setroot = XInternAtom(dpy, "_XSETROOT_ID", False);
   }
 
-  XChangeProperty(Dpy, Root, AtomRoot, XA_PIXMAP, 32, PropModeReplace,
-                  (unsigned char *)&Pix, 1);
-  XChangeProperty(Dpy, Root, AtomSetroot, XA_PIXMAP, 32, PropModeReplace,
-                  (unsigned char *)&Pix, 1);
+  XChangeProperty(dpy, root, atom_root, XA_PIXMAP, 32, PropModeReplace,
+                  (unsigned char *)&pix, 1);
+  XChangeProperty(dpy, root, atom_setroot, XA_PIXMAP, 32, PropModeReplace,
+                  (unsigned char *)&pix, 1);
 
-  XSetWindowBackgroundPixmap(Dpy, Root, Pix);
-  XClearWindow(Dpy, Root);
-  XFlush(Dpy);
+  XSetWindowBackgroundPixmap(dpy, root, pix);
+  XClearWindow(dpy, root);
+  XFlush(dpy);
 
   if (created) {
-    XSetCloseDownMode(Dpy, RetainPermanent);
+    XSetCloseDownMode(dpy, RetainPermanent);
   }
 
-  stbi_image_free(ImgData);
+  stbi_image_free(img_data);
 
-  XCloseDisplay(Dpy);
+  XCloseDisplay(dpy);
 }
 
 // argp option definitions
@@ -539,47 +544,47 @@ static struct argp_option options[] = {
     {"offset-y", 'y', "N", 0, "Vertical offset (fill/center only)", 0},
     {0}};
 
-static error_t parse_opt(int Key, char *Arg, struct argp_state *State) {
-  Arguments *Args = State->input;
-  char *End;
+static error_t parse_opt(int key, char *arg, struct argp_state *state) {
+  arguments *args = state->input;
+  char *end;
 
-  switch (Key) {
+  switch (key) {
   case 'm':
-    Args->ModeStr = Arg;
-    Args->HasMode = 1;
+    args->mode_str = arg;
+    args->has_mode = 1;
     break;
 
   case 'c': {
-    size_t Len = strlen(Arg);
-    if (!(Len == 3 || Len == 6) ||
-        strspn(Arg, "0123456789aAbBcCdDeEfF") != Len) {
-      argp_error(State, "Colour must be RGB or RRGGBB");
+    size_t length = strlen(arg);
+    if (!(length == 3 || length == 6) ||
+        strspn(arg, "0123456789aAbBcCdDeEfF") != length) {
+      argp_error(state, "Colour must be RGB or RRGGBB");
     }
-    Args->Color = Arg;
+    args->color = arg;
     break;
   }
 
   case 'x':
-    Args->OffsetX = (int)strtol(Arg, &End, 10);
-    if (*End != '\0') {
-      argp_error(State, "Invalid X offset: %s", Arg);
+    args->offset_x = (int)strtol(arg, &end, 10);
+    if (*end != '\0') {
+      argp_error(state, "Invalid X offset: %s", arg);
     }
-    Args->HasOffsetX = 1;
+    args->has_offset_x = 1;
     break;
 
   case 'y':
-    Args->OffsetY = (int)strtol(Arg, &End, 10);
-    if (*End != '\0') {
-      argp_error(State, "Invalid Y offset: %s", Arg);
+    args->offset_y = (int)strtol(arg, &end, 10);
+    if (*end != '\0') {
+      argp_error(state, "Invalid Y offset: %s", arg);
     }
-    Args->HasOffsetY = 1;
+    args->has_offset_y = 1;
     break;
 
   case ARGP_KEY_ARG:
-    if (Args->Image) {
-      argp_error(State, "Too many arguments");
+    if (args->image) {
+      argp_error(state, "Too many arguments");
     }
-    Args->Image = Arg;
+    args->image = arg;
     break;
 
   default:
@@ -589,43 +594,45 @@ static error_t parse_opt(int Key, char *Arg, struct argp_state *State) {
   return 0;
 }
 
-static struct argp argp = {options, parse_opt, args_doc, doc, NULL, NULL, NULL};
+static struct argp argp_parser = {options, parse_opt, args_doc, doc,
+                                  NULL,    NULL,      NULL};
 
 // Main entry point
-int main(int Argc, char *Argv[]) {
-  WallpaperConfig Cfg = {.Mode = WM_Fill};
-  strCopy(Cfg.BgColor, sizeof(Cfg.BgColor), "000000", strlen("000000"));
+int main(int argc, char *argv[]) {
+  wallpaper_config cfg = {.mode = WM_FILL};
+  strcopy(cfg.bg_color, sizeof(cfg.bg_color), "000000", strlen("000000"));
 
-  Arguments Args = {0};
+  arguments args = {0};
 
-  argp_parse(&argp, Argc, Argv, 0, NULL, &Args);
+  argp_parse(&argp_parser, argc, argv, 0, NULL, &args);
 
-  if (Args.Color) {
-    strCopy(Cfg.BgColor, sizeof(Cfg.BgColor), Args.Color, strlen(Args.Color));
+  if (args.color) {
+    strcopy(cfg.bg_color, sizeof(cfg.bg_color), args.color,
+             strlen(args.color));
   }
 
-  if (Args.Image) {
-    if (!realpath(Args.Image, Cfg.Path)) {
+  if (args.image) {
+    if (!realpath(args.image, cfg.path)) {
       die("realpath");
     }
 
-    Cfg.Mode = Args.HasMode ? parseMode(Args.ModeStr) : WM_Fill;
+    cfg.mode = args.has_mode ? parse_mode(args.mode_str) : WM_FILL;
 
-    if (Args.HasOffsetX || Args.HasOffsetY) {
-      if (Cfg.Mode != WM_Fill && Cfg.Mode != WM_Center) {
+    if (args.has_offset_x || args.has_offset_y) {
+      if (cfg.mode != WM_FILL && cfg.mode != WM_CENTER) {
         (void)fprintf(stderr, "Offset only valid for fill/center modes\n");
         return EXIT_FAILURE;
       }
-      Cfg.OffsetX = Args.OffsetX;
-      Cfg.OffsetY = Args.OffsetY;
+      cfg.offset_x = args.offset_x;
+      cfg.offset_y = args.offset_y;
     }
-  } else if (!loadConfig(&Cfg)) {
+  } else if (!load_config(&cfg)) {
     (void)fprintf(stderr, "No stored configuration\n");
-    argp_help(&argp, stderr, ARGP_HELP_STD_USAGE, Argv[0]);
+    argp_help(&argp_parser, stderr, ARGP_HELP_STD_USAGE, argv[0]);
     return EXIT_FAILURE;
   }
 
-  setWallpaper(&Cfg);
-  saveConfig(&Cfg);
+  set_wallpaper(&cfg);
+  save_config(&cfg);
   return EXIT_SUCCESS;
 }

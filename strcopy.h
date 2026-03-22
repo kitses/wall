@@ -10,13 +10,13 @@
 #include <stddef.h>
 #include <string.h>
 
-static inline void strCopy(char *Dest, size_t DSize, const char *Src,
-                           size_t SLen) {
-  if (SLen < DSize) {
-    memcpy(Dest, Src, SLen);
-    Dest[SLen] = 0;
-  } else if (DSize != 0) {
-    Dest[0] = 0;
+static inline void str_copy(char *dest, size_t dest_size, const char *src,
+                            size_t src_len) {
+  if (src_len < dest_size) {
+    memcpy(dest, src, src_len);
+    dest[src_len] = 0;
+  } else if (dest_size != 0) {
+    dest[0] = 0;
   }
 }
 

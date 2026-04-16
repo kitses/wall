@@ -43,6 +43,7 @@
 #include "sj.h"
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
+#define STBIR_DEFAULT_FILTER_DOWNSAMPLE STBIR_FILTER_CATMULLROM
 #define STB_IMAGE_RESIZE_IMPLEMENTATION
 #include "stb_image_resize2.h"
 // NOLINTEND
@@ -607,8 +608,7 @@ int main(int argc, char *argv[]) {
   argp_parse(&argp_parser, argc, argv, 0, NULL, &args);
 
   if (args.color) {
-    strcopy(cfg.bg_color, sizeof(cfg.bg_color), args.color,
-             strlen(args.color));
+    strcopy(cfg.bg_color, sizeof(cfg.bg_color), args.color, strlen(args.color));
   }
 
   if (args.image) {

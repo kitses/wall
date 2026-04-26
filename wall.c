@@ -36,16 +36,24 @@
 #include <strings.h>
 #include <unistd.h>
 
-#include "strcopy.h"
+static inline void strcopy(char *dest, size_t dest_size, const char *src,
+                           size_t src_len) {
+  if (src_len < dest_size) {
+    memcpy(dest, src, src_len);
+    dest[src_len] = 0;
+  } else if (dest_size != 0) {
+    dest[0] = 0;
+  }
+}
 
 // NOLINTBEGIN
 #define SJ_IMPL
-#include "sj.h"
+#include "lib/sj.h"
 #define STB_IMAGE_IMPLEMENTATION
-#include "stb_image.h"
+#include "lib/stb_image.h"
 #define STBIR_DEFAULT_FILTER_DOWNSAMPLE STBIR_FILTER_CATMULLROM
 #define STB_IMAGE_RESIZE_IMPLEMENTATION
-#include "stb_image_resize2.h"
+#include "lib/stb_image_resize2.h"
 // NOLINTEND
 
 #define CONFIG_FILE "%s/.wp.json"

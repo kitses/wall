@@ -14,12 +14,17 @@ project(wall C)
 set(CMAKE_C_STANDARD 11)
 
 option(NATIVE_BUILD "build with -march=native -mtune=native" OFF)
+option(STATIC_BUILD "build statically" OFF)
 option(USE_MIMALLOC "use mimalloc allocator" OFF)
 
 add_executable(wall wall.c)
 
 if(NATIVE_BUILD)
   target_compile_options(wall PRIVATE -march=native -mtune=native)
+endif()
+
+if(STATIC_BUILD)
+  target_compile_options(wall PRIVATE -static)
 endif()
 
 set_property(TARGET wall PROPERTY INTERPROCEDURAL_OPTIMIZATION TRUE)

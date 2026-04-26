@@ -35,17 +35,6 @@
 #include <string.h>
 #include <strings.h>
 #include <unistd.h>
-
-static inline void strcopy(char *dest, size_t dest_size, const char *src,
-                           size_t src_len) {
-  if (src_len < dest_size) {
-    memcpy(dest, src, src_len);
-    dest[src_len] = 0;
-  } else if (dest_size != 0) {
-    dest[0] = 0;
-  }
-}
-
 // NOLINTBEGIN
 #define SJ_IMPL
 #include "lib/sj.h"
@@ -57,6 +46,16 @@ static inline void strcopy(char *dest, size_t dest_size, const char *src,
 // NOLINTEND
 
 #define CONFIG_FILE "%s/.wp.json"
+
+static inline void strcopy(char *dest, size_t dest_size, const char *src,
+                           size_t src_len) {
+  if (src_len < dest_size) {
+    memcpy(dest, src, src_len);
+    dest[src_len] = 0;
+  } else if (dest_size != 0) {
+    dest[0] = 0;
+  }
+}
 
 static char doc[] = "Set X root-window wallpaper using stb_image.\v"
                     "Run without arguments to restore saved settings.";

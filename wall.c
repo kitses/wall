@@ -163,16 +163,18 @@ static void save_config(const wallpaper_config *cfg) {
 
   (void)fprintf(file, "{\n");
   (void)fprintf(file, "  \"path\": \"%s\",\n", cfg->path);
-  (void)fprintf(file, "  \"mode\": \"%s\",\n", mode_lut[cfg->mode].name);
+  (void)fprintf(file, "  \"mode\": \"%s\"", mode_lut[cfg->mode].name);
 
   if ((cfg->mode == WM_FILL || cfg->mode == WM_CENTER) &&
       (cfg->offset_x || cfg->offset_y)) {
-    (void)fprintf(file, "  \"offset\": [%d, %d],\n", cfg->offset_x,
+    (void)fprintf(file, ",\n  \"offset\": [%d, %d]", cfg->offset_x,
                   cfg->offset_y);
   }
 
-  (void)fprintf(file, "  \"background_color\": \"%s\"\n", cfg->bg_color);
-  (void)fprintf(file, "}\n");
+  if (cfg->bg_color[0] != '\0') {
+    (void)fprintf(file, ",\n  \"background_color\": \"%s\"", cfg->bg_color);
+  }
+  (void)fprintf(file, "\n}\n");
   (void)fclose(file);
 }
 
@@ -192,7 +194,7 @@ static int load_config(wallpaper_config *cfg) {
   cfg->path[0] = '\0';
   int has_mode = 0;
   cfg->offset_x = cfg->offset_y = 0;
-  strcopy(cfg->bg_color, sizeof(cfg->bg_color), "000000", strlen("000000"));
+  cfg->bg_color[0] = '\0';
 
   sj_Reader reader = sj_reader(buf, bytes_read);
   sj_Value root = sj_read(&reader);
@@ -438,9 +440,11 @@ static void set_wallpaper(const wallpaper_config *cfg) {
     exit(EXIT_FAILURE);
   }
 
+  const char *active_bg = cfg->bg_color[0] != '\0' ? cfg->bg_color : "000000";
+
   int created = 0;
   Pixmap pix = get_or_create_root_pixmap(dpy, root, screen_w, screen_h,
-                                         cfg->bg_color, &created);
+                                         active_bg, &created);
 
   int dst_x = 0;
   int dst_y = 0;
@@ -455,7 +459,7 @@ static void set_wallpaper(const wallpaper_config *cfg) {
     dst_x = ((screen_w - img_w) / 2) + cfg->offset_x;
     dst_y = ((screen_h - img_h) / 2) + cfg->offset_y;
     render_image(dpy, pix, img_data, img_w, img_h, dst_x, dst_y, img_w, img_h,
-                 cfg->bg_color);
+                 active_bg);
     break;
 
   case WM_FILL:
@@ -467,7 +471,7 @@ static void set_wallpaper(const wallpaper_config *cfg) {
     dst_x = ((screen_w - new_w) / 2) + cfg->offset_x;
     dst_y = ((screen_h - new_h) / 2) + cfg->offset_y;
     render_image(dpy, pix, img_data, img_w, img_h, dst_x, dst_y, new_w, new_h,
-                 cfg->bg_color);
+                 active_bg);
     break;
 
   case WM_MAX:
@@ -479,12 +483,12 @@ static void set_wallpaper(const wallpaper_config *cfg) {
     dst_x = (screen_w - new_w) / 2;
     dst_y = (screen_h - new_h) / 2;
     render_image(dpy, pix, img_data, img_w, img_h, dst_x, dst_y, new_w, new_h,
-                 cfg->bg_color);
+                 active_bg);
     break;
 
   case WM_SCALE:
     render_image(dpy, pix, img_data, img_w, img_h, 0, 0, screen_w, screen_h,
-                 cfg->bg_color);
+                 active_bg);
     break;
 
   case WM_TILE: {
@@ -498,7 +502,7 @@ static void set_wallpaper(const wallpaper_config *cfg) {
     XFreeGC(dpy, init_gc);
 
     render_image(dpy, tile, img_data, img_w, img_h, 0, 0, img_w, img_h,
-                 cfg->bg_color);
+                 active_bg);
 
     GC gctx = XCreateGC(dpy, pix, 0, NULL);
     XSetTile(dpy, gctx, tile);
@@ -608,7 +612,7 @@ static struct argp argp_parser = {options, parse_opt, args_doc, doc,
 // Main entry point
 int main(int argc, char *argv[]) {
   wallpaper_config cfg = {.mode = WM_FILL};
-  strcopy(cfg.bg_color, sizeof(cfg.bg_color), "000000", strlen("000000"));
+  cfg.bg_color[0] = '\0';
 
   arguments args = {0};
 

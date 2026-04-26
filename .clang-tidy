@@ -11,7 +11,7 @@ Checks: >
   -misc-include-cleaner,
   -bugprone-easily-swappable-parameters
 WarningsAsErrors: "*"
-HeaderFilterRegex: "^(?!.*(sj)\\.h).*"
+HeaderFilterRegex: "^(?!.*lib/).*"
 CheckOptions:
   - key: readability-braces-around-statements.ShortStatementLines
     value: "1"

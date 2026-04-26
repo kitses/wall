@@ -35,6 +35,7 @@
 #include <string.h>
 #include <strings.h>
 #include <unistd.h>
+
 // NOLINTBEGIN
 #define SJ_IMPL
 #include "lib/sj.h"

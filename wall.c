@@ -3,7 +3,6 @@
  * Configuration is stored in "$HOME/.wp.json".
  * Supported display modes: center, fill, max, scale, tile.
  * A solid background colour can be given in 3- or 6-digit hex notation.
- * This does not have support for multiple monitors, and will never.
  *
  * Usage:
  *   wall <image> [-m mode] [-x N] [-y N] [-c RRGGBB]
@@ -28,6 +27,7 @@
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
+#include <X11/extensions/Xinerama.h>
 #include <argp.h>
 #include <limits.h>
 #include <stdio.h>
@@ -428,8 +428,8 @@ static void set_wallpaper(const wallpaper_config *cfg) {
 
   const int screen = DefaultScreen(dpy);
   const Window root = RootWindow(dpy, screen);
-  const int screen_w = DisplayWidth(dpy, screen);
-  const int screen_h = DisplayHeight(dpy, screen);
+  const int root_w = DisplayWidth(dpy, screen);
+  const int root_h = DisplayHeight(dpy, screen);
 
   int img_w = 0;
   int img_h = 0;
@@ -444,83 +444,111 @@ static void set_wallpaper(const wallpaper_config *cfg) {
   const char *active_bg = cfg->bg_color[0] != '\0' ? cfg->bg_color : "000000";
 
   int created = 0;
-  Pixmap pix = get_or_create_root_pixmap(dpy, root, screen_w, screen_h,
-                                         active_bg, &created);
+  Pixmap pix =
+      get_or_create_root_pixmap(dpy, root, root_w, root_h, active_bg, &created);
 
-  int dst_x = 0;
-  int dst_y = 0;
-  int new_w;
-  int new_h;
-  double scale = 1.0;
-  double scale_x = 1.0;
-  double scale_y = 1.0;
+  int num_screens = 0;
+  XineramaScreenInfo *screens = NULL;
 
-  switch (cfg->mode) {
-  case WM_CENTER:
-    dst_x = ((screen_w - img_w) / 2) + cfg->offset_x;
-    dst_y = ((screen_h - img_h) / 2) + cfg->offset_y;
-    render_image(dpy, pix, img_data, img_w, img_h, dst_x, dst_y, img_w, img_h,
-                 active_bg);
-    break;
-
-  case WM_FILL:
-    scale_x = (double)screen_w / img_w;
-    scale_y = (double)screen_h / img_h;
-    scale = (scale_x > scale_y) ? scale_x : scale_y;
-    new_w = (int)(img_w * scale);
-    new_h = (int)(img_h * scale);
-    dst_x = ((screen_w - new_w) / 2) + cfg->offset_x;
-    dst_y = ((screen_h - new_h) / 2) + cfg->offset_y;
-    render_image(dpy, pix, img_data, img_w, img_h, dst_x, dst_y, new_w, new_h,
-                 active_bg);
-    break;
-
-  case WM_MAX:
-    scale_x = (double)screen_w / img_w;
-    scale_y = (double)screen_h / img_h;
-    scale = (scale_x < scale_y) ? scale_x : scale_y;
-    new_w = (int)(img_w * scale);
-    new_h = (int)(img_h * scale);
-    dst_x = (screen_w - new_w) / 2;
-    dst_y = (screen_h - new_h) / 2;
-    render_image(dpy, pix, img_data, img_w, img_h, dst_x, dst_y, new_w, new_h,
-                 active_bg);
-    break;
-
-  case WM_SCALE:
-    render_image(dpy, pix, img_data, img_w, img_h, 0, 0, screen_w, screen_h,
-                 active_bg);
-    break;
-
-  case WM_TILE: {
-    Pixmap tile =
-        XCreatePixmap(dpy, pix, (unsigned int)img_w, (unsigned int)img_h,
-                      (unsigned int)DefaultDepth(dpy, screen));
-
-    GC init_gc = XCreateGC(dpy, pix, 0, NULL);
-    XCopyArea(dpy, pix, tile, init_gc, 0, 0, (unsigned int)img_w,
-              (unsigned int)img_h, 0, 0);
-    XFreeGC(dpy, init_gc);
-
-    render_image(dpy, tile, img_data, img_w, img_h, 0, 0, img_w, img_h,
-                 active_bg);
-
-    GC gctx = XCreateGC(dpy, pix, 0, NULL);
-    XSetTile(dpy, gctx, tile);
-    XSetFillStyle(dpy, gctx, FillTiled);
-    XSetTSOrigin(dpy, gctx, 0, 0);
-
-    XFillRectangle(dpy, pix, gctx, 0, 0, (unsigned int)screen_w,
-                   (unsigned int)screen_h);
-
-    XFreeGC(dpy, gctx);
-    XFreePixmap(dpy, tile);
-    break;
+  if (XineramaIsActive(dpy)) {
+    screens = XineramaQueryScreens(dpy, &num_screens);
   }
 
-  default:
-    (void)fprintf(stderr, "unhandled mode\n");
-    abort();
+  XineramaScreenInfo dummy_screen;
+  if (!screens) {
+    dummy_screen.x_org = 0;
+    dummy_screen.y_org = 0;
+    dummy_screen.width = (short)root_w;
+    dummy_screen.height = (short)root_h;
+    screens = &dummy_screen;
+    num_screens = 1;
+  }
+
+  for (int i = 0; i < num_screens; ++i) {
+    int screen_w = screens[i].width;
+    int screen_h = screens[i].height;
+    int x_off = screens[i].x_org;
+    int y_off = screens[i].y_org;
+
+    int dst_x = 0;
+    int dst_y = 0;
+    int new_w;
+    int new_h;
+    double scale = 1.0;
+    double scale_x = 1.0;
+    double scale_y = 1.0;
+
+    switch (cfg->mode) {
+    case WM_CENTER:
+      dst_x = ((screen_w - img_w) / 2) + cfg->offset_x;
+      dst_y = ((screen_h - img_h) / 2) + cfg->offset_y;
+      render_image(dpy, pix, img_data, img_w, img_h, x_off + dst_x,
+                   y_off + dst_y, img_w, img_h, active_bg);
+      break;
+
+    case WM_FILL:
+      scale_x = (double)screen_w / img_w;
+      scale_y = (double)screen_h / img_h;
+      scale = (scale_x > scale_y) ? scale_x : scale_y;
+      new_w = (int)(img_w * scale);
+      new_h = (int)(img_h * scale);
+      dst_x = ((screen_w - new_w) / 2) + cfg->offset_x;
+      dst_y = ((screen_h - new_h) / 2) + cfg->offset_y;
+      render_image(dpy, pix, img_data, img_w, img_h, x_off + dst_x,
+                   y_off + dst_y, new_w, new_h, active_bg);
+      break;
+
+    case WM_MAX:
+      scale_x = (double)screen_w / img_w;
+      scale_y = (double)screen_h / img_h;
+      scale = (scale_x < scale_y) ? scale_x : scale_y;
+      new_w = (int)(img_w * scale);
+      new_h = (int)(img_h * scale);
+      dst_x = (screen_w - new_w) / 2;
+      dst_y = (screen_h - new_h) / 2;
+      render_image(dpy, pix, img_data, img_w, img_h, x_off + dst_x,
+                   y_off + dst_y, new_w, new_h, active_bg);
+      break;
+
+    case WM_SCALE:
+      render_image(dpy, pix, img_data, img_w, img_h, x_off, y_off, screen_w,
+                   screen_h, active_bg);
+      break;
+
+    case WM_TILE: {
+      Pixmap tile =
+          XCreatePixmap(dpy, pix, (unsigned int)img_w, (unsigned int)img_h,
+                        (unsigned int)DefaultDepth(dpy, screen));
+
+      GC init_gc = XCreateGC(dpy, pix, 0, NULL);
+      XCopyArea(dpy, pix, tile, init_gc, 0, 0, (unsigned int)img_w,
+                (unsigned int)img_h, 0, 0);
+      XFreeGC(dpy, init_gc);
+
+      render_image(dpy, tile, img_data, img_w, img_h, 0, 0, img_w, img_h,
+                   active_bg);
+
+      GC gctx = XCreateGC(dpy, pix, 0, NULL);
+      XSetTile(dpy, gctx, tile);
+      XSetFillStyle(dpy, gctx, FillTiled);
+      XSetTSOrigin(dpy, gctx, x_off, y_off);
+
+      XFillRectangle(dpy, pix, gctx, x_off, y_off, (unsigned int)screen_w,
+                     (unsigned int)screen_h);
+
+      XFreeGC(dpy, gctx);
+      XFreePixmap(dpy, tile);
+      break;
+    }
+
+    default:
+      (void)fprintf(stderr, "unhandled mode\n");
+      abort();
+    }
+  }
+
+  if (screens != &dummy_screen) {
+    XFree(screens);
   }
 
   static Atom atom_root = None;

@@ -39,7 +39,7 @@ endif()
 find_package(X11 REQUIRED)
 find_package(PkgConfig REQUIRED)
 
-target_link_libraries(wall PRIVATE X11::X11 m)
+target_link_libraries(wall PRIVATE X11::X11 X11::Xinerama m)
 
 if(USE_MIMALLOC)
   pkg_check_modules(MIMALLOC REQUIRED mimalloc)

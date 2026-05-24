@@ -4,11 +4,6 @@ if(NOT UNIX)
   message(FATAL_ERROR "unix only")
 endif()
 
-find_program(CLANG_COMPILER clang)
-if(CLANG_COMPILER)
-  set(CMAKE_C_COMPILER ${CLANG_COMPILER})
-endif()
-
 project(wall C)
 
 set(CMAKE_C_STANDARD 11)
@@ -37,15 +32,11 @@ if(CMAKE_BUILD_TYPE STREQUAL "Release")
 endif()
 
 find_package(X11 REQUIRED)
-find_package(PkgConfig REQUIRED)
-
 target_link_libraries(wall PRIVATE X11::X11 X11::Xinerama m)
 
 if(USE_MIMALLOC)
-  pkg_check_modules(MIMALLOC REQUIRED mimalloc)
-  target_include_directories(wall PRIVATE ${MIMALLOC_INCLUDE_DIRS})
-  target_link_directories(wall PRIVATE ${MIMALLOC_LIBRARY_DIRS})
-  target_link_libraries(wall PRIVATE ${MIMALLOC_LIBRARIES})
+  find_package(mimalloc REQUIRED)
+  target_link_libraries(wall PRIVATE mimalloc)
 endif()
 
 install(TARGETS wall DESTINATION bin)

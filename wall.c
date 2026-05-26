@@ -357,7 +357,7 @@ static void render_image(Display *dpy, Pixmap pix, GdkPixbuf *pixbuf, int dst_x,
 
   GdkPixbuf *scaled = pixbuf;
   if (img_w != new_w || img_h != new_h) {
-    scaled = gdk_pixbuf_scale_simple(pixbuf, new_w, new_h, GDK_INTERP_HYPER);
+    scaled = gdk_pixbuf_scale_simple(pixbuf, new_w, new_h, GDK_INTERP_BILINEAR);
     if (!scaled) {
       die("gdk_pixbuf_scale_simple");
     }

@@ -36,14 +36,11 @@
 #include <strings.h>
 #include <unistd.h>
 
+#include <gdk-pixbuf/gdk-pixbuf.h>
+
 // NOLINTBEGIN
 #define SJ_IMPL
 #include "lib/sj.h"
-#define STB_IMAGE_IMPLEMENTATION
-#include "lib/stb_image.h"
-#define STBIR_DEFAULT_FILTER_DOWNSAMPLE STBIR_FILTER_CATMULLROM
-#define STB_IMAGE_RESIZE_IMPLEMENTATION
-#include "lib/stb_image_resize2.h"
 // NOLINTEND
 
 #define CONFIG_FILE "%s/.wp.json"
@@ -58,7 +55,7 @@ static inline void strcopy(char *dest, size_t dest_size, const char *src,
   }
 }
 
-static char doc[] = "Set X root-window wallpaper using stb_image.\v"
+static char doc[] = "Set X root-window wallpaper using gdk-pixbuf.\v"
                     "Run without arguments to restore saved settings.";
 
 static char args_doc[] = "[IMAGE]";
@@ -343,11 +340,9 @@ static void hex_to_rgb(const char *hex, int *red, int *green, int *blue) {
   }
 }
 
-// Resize image to target dimensions and render onto pixmap, blending alpha.
-static void render_image(Display *dpy, Pixmap pix,
-                         const unsigned char *img_data, int img_w, int img_h,
-                         int dst_x, int dst_y, int new_w, int new_h,
-                         const char *hex) {
+// Scale pixbuf to target dimensions and render onto pixmap, blending alpha.
+static void render_image(Display *dpy, Pixmap pix, GdkPixbuf *pixbuf, int dst_x,
+                         int dst_y, int new_w, int new_h, const char *hex) {
   if (new_w <= 0 || new_h <= 0) {
     return;
   }
@@ -355,23 +350,20 @@ static void render_image(Display *dpy, Pixmap pix,
   int bg_r;
   int bg_g;
   int bg_b;
-
   hex_to_rgb(hex, &bg_r, &bg_g, &bg_b);
 
-  int screen = DefaultScreen(dpy);
+  int img_w = gdk_pixbuf_get_width(pixbuf);
+  int img_h = gdk_pixbuf_get_height(pixbuf);
 
-  unsigned char *resized = (unsigned char *)img_data;
+  GdkPixbuf *scaled = pixbuf;
   if (img_w != new_w || img_h != new_h) {
-    resized = malloc((size_t)new_w * (size_t)new_h * 4);
-    if (!resized) {
-      die("malloc");
-    }
-    if (!stbir_resize_uint8_linear(img_data, img_w, img_h, 0, resized, new_w,
-                                   new_h, 0, STBIR_RGBA)) {
-      die("stb_image_resize");
+    scaled = gdk_pixbuf_scale_simple(pixbuf, new_w, new_h, GDK_INTERP_HYPER);
+    if (!scaled) {
+      die("gdk_pixbuf_scale_simple");
     }
   }
 
+  int screen = DefaultScreen(dpy);
   Visual *vis = DefaultVisual(dpy, screen);
   int depth = DefaultDepth(dpy, screen);
   XImage *ximg = XCreateImage(dpy, vis, (unsigned int)depth, ZPixmap, 0, NULL,
@@ -384,13 +376,18 @@ static void render_image(Display *dpy, Pixmap pix,
     die("malloc");
   }
 
+  guchar *pixels = gdk_pixbuf_get_pixels(scaled);
+  int rowstride = gdk_pixbuf_get_rowstride(scaled);
+  int n_channels = gdk_pixbuf_get_n_channels(scaled);
+
   for (int y_idx = 0; y_idx < new_h; ++y_idx) {
+    guchar *row = pixels + (ptrdiff_t)(y_idx * rowstride);
     for (int x_idx = 0; x_idx < new_w; ++x_idx) {
-      int idx = (y_idx * new_w + x_idx) * 4;
-      int value_r = resized[idx];
-      int value_g = resized[idx + 1];
-      int value_b = resized[idx + 2];
-      int value_a = resized[idx + 3];
+      guchar *rgba = row + (ptrdiff_t)(x_idx * n_channels);
+      int value_r = rgba[0];
+      int value_g = rgba[1];
+      int value_b = rgba[2];
+      int value_a = (n_channels == 4) ? rgba[3] : 255;
 
       if (value_a != 255) {
         value_r = (value_r * value_a + bg_r * (255 - value_a)) / 255;
@@ -413,8 +410,8 @@ static void render_image(Display *dpy, Pixmap pix,
   XFreeGC(dpy, gctx);
 
   XDestroyImage(ximg);
-  if (resized != img_data) {
-    free(resized);
+  if (scaled != pixbuf) {
+    g_object_unref(scaled);
   }
 }
 
@@ -431,15 +428,16 @@ static void set_wallpaper(const wallpaper_config *cfg) {
   const int root_w = DisplayWidth(dpy, screen);
   const int root_h = DisplayHeight(dpy, screen);
 
-  int img_w = 0;
-  int img_h = 0;
-  int channels = 0;
-  unsigned char *img_data = stbi_load(cfg->path, &img_w, &img_h, &channels, 4);
-  if (!img_data) {
-    (void)fprintf(stderr, "Cannot load: %s\n", cfg->path);
+  GError *err = NULL;
+  GdkPixbuf *pixbuf = gdk_pixbuf_new_from_file(cfg->path, &err);
+  if (!pixbuf) {
+    (void)fprintf(stderr, "Cannot load: %s (%s)\n", cfg->path, err->message);
+    g_error_free(err);
     XCloseDisplay(dpy);
     exit(EXIT_FAILURE);
   }
+  int img_w = gdk_pixbuf_get_width(pixbuf);
+  int img_h = gdk_pixbuf_get_height(pixbuf);
 
   const char *active_bg = cfg->bg_color[0] != '\0' ? cfg->bg_color : "000000";
 
@@ -482,8 +480,8 @@ static void set_wallpaper(const wallpaper_config *cfg) {
     case WM_CENTER:
       dst_x = ((screen_w - img_w) / 2) + cfg->offset_x;
       dst_y = ((screen_h - img_h) / 2) + cfg->offset_y;
-      render_image(dpy, pix, img_data, img_w, img_h, x_off + dst_x,
-                   y_off + dst_y, img_w, img_h, active_bg);
+      render_image(dpy, pix, pixbuf, x_off + dst_x, y_off + dst_y, img_w, img_h,
+                   active_bg);
       break;
 
     case WM_FILL:
@@ -494,8 +492,8 @@ static void set_wallpaper(const wallpaper_config *cfg) {
       new_h = (int)(img_h * scale);
       dst_x = ((screen_w - new_w) / 2) + cfg->offset_x;
       dst_y = ((screen_h - new_h) / 2) + cfg->offset_y;
-      render_image(dpy, pix, img_data, img_w, img_h, x_off + dst_x,
-                   y_off + dst_y, new_w, new_h, active_bg);
+      render_image(dpy, pix, pixbuf, x_off + dst_x, y_off + dst_y, new_w, new_h,
+                   active_bg);
       break;
 
     case WM_MAX:
@@ -506,13 +504,13 @@ static void set_wallpaper(const wallpaper_config *cfg) {
       new_h = (int)(img_h * scale);
       dst_x = (screen_w - new_w) / 2;
       dst_y = (screen_h - new_h) / 2;
-      render_image(dpy, pix, img_data, img_w, img_h, x_off + dst_x,
-                   y_off + dst_y, new_w, new_h, active_bg);
+      render_image(dpy, pix, pixbuf, x_off + dst_x, y_off + dst_y, new_w, new_h,
+                   active_bg);
       break;
 
     case WM_SCALE:
-      render_image(dpy, pix, img_data, img_w, img_h, x_off, y_off, screen_w,
-                   screen_h, active_bg);
+      render_image(dpy, pix, pixbuf, x_off, y_off, screen_w, screen_h,
+                   active_bg);
       break;
 
     case WM_TILE: {
@@ -525,8 +523,7 @@ static void set_wallpaper(const wallpaper_config *cfg) {
                 (unsigned int)img_h, 0, 0);
       XFreeGC(dpy, init_gc);
 
-      render_image(dpy, tile, img_data, img_w, img_h, 0, 0, img_w, img_h,
-                   active_bg);
+      render_image(dpy, tile, pixbuf, 0, 0, img_w, img_h, active_bg);
 
       GC gctx = XCreateGC(dpy, pix, 0, NULL);
       XSetTile(dpy, gctx, tile);
@@ -572,7 +569,7 @@ static void set_wallpaper(const wallpaper_config *cfg) {
     XSetCloseDownMode(dpy, RetainPermanent);
   }
 
-  stbi_image_free(img_data);
+  g_object_unref(pixbuf);
 
   XCloseDisplay(dpy);
 }

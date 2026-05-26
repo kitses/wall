@@ -31,8 +31,11 @@ if(CMAKE_BUILD_TYPE STREQUAL "Release")
   )
 endif()
 
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(GDKPIXBUF REQUIRED IMPORTED_TARGET gdk-pixbuf-2.0)
+
 find_package(X11 REQUIRED)
-target_link_libraries(wall PRIVATE X11::X11 X11::Xinerama m)
+target_link_libraries(wall PRIVATE X11::X11 X11::Xinerama PkgConfig::GDKPIXBUF m)
 
 if(USE_MIMALLOC)
   find_package(mimalloc REQUIRED)

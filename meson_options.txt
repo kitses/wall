@@ -1,0 +1,3 @@
+option('native_build', type: 'boolean', value: false, description: 'Build with -march=native -mtune=native')
+option('static_build', type: 'boolean', value: false, description: 'Build statically')
+option('use_mimalloc', type: 'boolean', value: false, description: 'Use mimalloc allocator')

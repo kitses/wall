@@ -166,7 +166,7 @@ static void save_config(const wallpaper_config *cfg) {
   (void)fprintf(file, "  \"path\": \"%s\",\n", cfg->path);
   (void)fprintf(file, "  \"mode\": \"%s\"", mode_lut[cfg->mode].name);
 
-  if ((cfg->mode == WM_FILL || cfg->mode == WM_CENTER) &&
+  if ((cfg->mode == WM_FILL || cfg->mode == WM_CENTER || cfg->mode == WM_MAX) &&
       (cfg->offset_x || cfg->offset_y)) {
     (void)fprintf(file, ",\n  \"offset\": [%d, %d]", cfg->offset_x,
                   cfg->offset_y);
@@ -504,8 +504,8 @@ static void set_wallpaper(const wallpaper_config *cfg) {
       scale = (scale_x < scale_y) ? scale_x : scale_y;
       new_w = (int)(img_w * scale);
       new_h = (int)(img_h * scale);
-      dst_x = (screen_w - new_w) / 2;
-      dst_y = (screen_h - new_h) / 2;
+      dst_x = ((screen_w - new_w) / 2) + cfg->offset_x;
+      dst_y = ((screen_h - new_h) / 2) + cfg->offset_y;
       render_image(dpy, pix, img_data, img_w, img_h, x_off + dst_x,
                    y_off + dst_y, new_w, new_h, active_bg);
       break;
@@ -581,8 +581,8 @@ static void set_wallpaper(const wallpaper_config *cfg) {
 static struct argp_option options[] = {
     {"mode", 'm', "MODE", 0, "Display mode (center/fill/max/scale/tile)", 0},
     {"color", 'c', "HEX", 0, "Background colour (hex notation)", 0},
-    {"offset-x", 'x', "N", 0, "Horizontal offset (fill/center only)", 0},
-    {"offset-y", 'y', "N", 0, "Vertical offset (fill/center only)", 0},
+    {"offset-x", 'x', "N", 0, "Horizontal offset (fill/center/max only)", 0},
+    {"offset-y", 'y', "N", 0, "Vertical offset (fill/center/max only)", 0},
     {0}};
 
 static error_t parse_opt(int key, char *arg, struct argp_state *state) {
@@ -659,8 +659,8 @@ int main(int argc, char *argv[]) {
     cfg.mode = args.has_mode ? parse_mode(args.mode_str) : WM_FILL;
 
     if (args.has_offset_x || args.has_offset_y) {
-      if (cfg.mode != WM_FILL && cfg.mode != WM_CENTER) {
-        (void)fprintf(stderr, "Offset only valid for fill/center modes\n");
+      if (cfg.mode != WM_FILL && cfg.mode != WM_CENTER && cfg.mode != WM_MAX) {
+        (void)fprintf(stderr, "Offset only valid for fill/center/max modes\n");
         return EXIT_FAILURE;
       }
       cfg.offset_x = args.offset_x;

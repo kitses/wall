@@ -290,6 +290,7 @@ static Pixmap get_or_create_root_pixmap(Display *dpy, Window root, int width,
     }
     pix = XCreatePixmap(dpy, root, (unsigned int)width, (unsigned int)height,
                         (unsigned int)DefaultDepth(dpy, DefaultScreen(dpy)));
+    XSetCloseDownMode(dpy, RetainPermanent);
     *created = 1;
   }
 
@@ -567,10 +568,6 @@ static void set_wallpaper(const wallpaper_config *cfg) {
   XSetWindowBackgroundPixmap(dpy, root, pix);
   XClearWindow(dpy, root);
   XFlush(dpy);
-
-  if (created) {
-    XSetCloseDownMode(dpy, RetainPermanent);
-  }
 
   stbi_image_free(img_data);
 

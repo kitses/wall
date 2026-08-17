@@ -521,11 +521,6 @@ static void set_wallpaper(const wallpaper_config *cfg) {
           XCreatePixmap(dpy, pix, (unsigned int)img_w, (unsigned int)img_h,
                         (unsigned int)DefaultDepth(dpy, screen));
 
-      GC init_gc = XCreateGC(dpy, pix, 0, NULL);
-      XCopyArea(dpy, pix, tile, init_gc, 0, 0, (unsigned int)img_w,
-                (unsigned int)img_h, 0, 0);
-      XFreeGC(dpy, init_gc);
-
       render_image(dpy, tile, img_data, img_w, img_h, 0, 0, img_w, img_h,
                    active_bg);
 
